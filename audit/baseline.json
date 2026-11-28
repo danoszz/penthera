@@ -22,6 +22,69 @@
         "title": "JWT secret assignment in source",
         "location": "tests/fixtures/fix/next/app/api/login/route.ts",
         "reason": "Deliberate fixture: a fake hardcoded secret that the secret-to-env fix recipe moves to an environment variable (tests/fix.test.js). Never a real credential."
+      },
+      {
+        "fingerprint": "ca8eac4d369ae53a",
+        "severity": "high",
+        "title": "Connection string password in source",
+        "location": "lib/whitebox/secrets.js",
+        "reason": "A comment in the rule's own source that shows the shape it reports (a made-up `postgresql://app:…@db.prod.example.com` URL). Reported since 2.5 added the connection-string rule. Never a real credential."
+      },
+      {
+        "fingerprint": "2e157470ddf3f231",
+        "severity": "high",
+        "title": "Connection string password in source",
+        "location": "tests/agents.test.js",
+        "reason": "Deliberate fixture: a made-up connection string in a test of the agent audit (tests/agents.test.js). Reported since 2.5 added the connection-string rule. Never a real credential."
+      },
+      {
+        "fingerprint": "2a2bb8bfe1735a6d",
+        "severity": "high",
+        "title": "JWT signed with a hardcoded key in source",
+        "location": "tests/corpus/cases.js",
+        "reason": "Deliberate fixture: the findings-gate corpus builds a sample with a generated key, so the gate can check the JWT hardcoded-key rule still fires (tests/corpus/cases.js). Never a real credential."
+      },
+      {
+        "fingerprint": "9a88c19b3fc2c807",
+        "severity": "high",
+        "title": "Connection string password in source",
+        "location": "tests/mythos-batch-5.test.js",
+        "reason": "Deliberate fixture: made-up values that check the three secret rules added in 2.5 (connection string, hardcoded fallback, JWT hardcoded key) report them (tests/mythos-batch-5.test.js). Never a real credential."
+      },
+      {
+        "fingerprint": "d8d3f7c6e346dd2b",
+        "severity": "high",
+        "title": "Secret with a hardcoded fallback in source",
+        "location": "tests/mythos-batch-5.test.js",
+        "reason": "Deliberate fixture: made-up values that check the three secret rules added in 2.5 (connection string, hardcoded fallback, JWT hardcoded key) report them (tests/mythos-batch-5.test.js). Never a real credential."
+      },
+      {
+        "fingerprint": "07b0ededbba9c63e",
+        "severity": "high",
+        "title": "JWT signed with a hardcoded key in source",
+        "location": "tests/mythos-batch-5.test.js",
+        "reason": "Deliberate fixture: made-up values that check the three secret rules added in 2.5 (connection string, hardcoded fallback, JWT hardcoded key) report them (tests/mythos-batch-5.test.js). Never a real credential."
+      },
+      {
+        "fingerprint": "73de96ec26627430",
+        "severity": "critical",
+        "title": "OpenAI API key (legacy format) in source",
+        "location": "tests/scrub.test.js",
+        "reason": "Not a key: a made-up compound word that begins with `risk-`, in a test that checks the scrubber leaves ordinary prose alone (tests/scrub.test.js). The `sk-` inside `risk-` matches the legacy OpenAI key shape."
+      },
+      {
+        "fingerprint": "ff9853e395b8d098",
+        "severity": "high",
+        "title": "Secret with a hardcoded fallback in source",
+        "location": "tests/secrets-iac-session.test.js",
+        "reason": "Deliberate fixture: a made-up session secret fallback that checks the session rule reports it (tests/secrets-iac-session.test.js). Reported since 2.5 added the hardcoded-fallback rule. Never a real credential."
+      },
+      {
+        "fingerprint": "1b4b4ae411ce2ff0",
+        "severity": "high",
+        "title": "Hardcoded password in source",
+        "location": "tests/vercel-main-nov10.test.js",
+        "reason": "Deliberate fixture: a fake password a test writes to a temp folder (tests/vercel-main-nov10.test.js). Never a real credential."
       }
     ],
     "agents": [],
@@ -47,6 +110,69 @@
         "title": "JWT secret assignment in source",
         "location": "tests/fixtures/fix/next/app/api/login/route.ts",
         "reason": "Deliberate fixture: a fake hardcoded secret that the secret-to-env fix recipe moves to an environment variable (tests/fix.test.js). Never a real credential."
+      },
+      {
+        "fingerprint": "73de96ec26627430",
+        "severity": "critical",
+        "title": "OpenAI API key (legacy format) in source",
+        "location": "tests/scrub.test.js",
+        "reason": "Not a key: a made-up compound word that begins with `risk-`, in a test that checks the scrubber leaves ordinary prose alone (tests/scrub.test.js). The `sk-` inside `risk-` matches the legacy OpenAI key shape."
+      },
+      {
+        "fingerprint": "ca8eac4d369ae53a",
+        "severity": "high",
+        "title": "Connection string password in source",
+        "location": "lib/whitebox/secrets.js",
+        "reason": "A comment in the rule's own source that shows the shape it reports (a made-up `postgresql://app:…@db.prod.example.com` URL). Reported since 2.5 added the connection-string rule. Never a real credential."
+      },
+      {
+        "fingerprint": "2e157470ddf3f231",
+        "severity": "high",
+        "title": "Connection string password in source",
+        "location": "tests/agents.test.js",
+        "reason": "Deliberate fixture: a made-up connection string in a test of the agent audit (tests/agents.test.js). Reported since 2.5 added the connection-string rule. Never a real credential."
+      },
+      {
+        "fingerprint": "2a2bb8bfe1735a6d",
+        "severity": "high",
+        "title": "JWT signed with a hardcoded key in source",
+        "location": "tests/corpus/cases.js",
+        "reason": "Deliberate fixture: the findings-gate corpus builds a sample with a generated key, so the gate can check the JWT hardcoded-key rule still fires (tests/corpus/cases.js). Never a real credential."
+      },
+      {
+        "fingerprint": "9a88c19b3fc2c807",
+        "severity": "high",
+        "title": "Connection string password in source",
+        "location": "tests/mythos-batch-5.test.js",
+        "reason": "Deliberate fixture: made-up values that check the three secret rules added in 2.5 (connection string, hardcoded fallback, JWT hardcoded key) report them (tests/mythos-batch-5.test.js). Never a real credential."
+      },
+      {
+        "fingerprint": "d8d3f7c6e346dd2b",
+        "severity": "high",
+        "title": "Secret with a hardcoded fallback in source",
+        "location": "tests/mythos-batch-5.test.js",
+        "reason": "Deliberate fixture: made-up values that check the three secret rules added in 2.5 (connection string, hardcoded fallback, JWT hardcoded key) report them (tests/mythos-batch-5.test.js). Never a real credential."
+      },
+      {
+        "fingerprint": "07b0ededbba9c63e",
+        "severity": "high",
+        "title": "JWT signed with a hardcoded key in source",
+        "location": "tests/mythos-batch-5.test.js",
+        "reason": "Deliberate fixture: made-up values that check the three secret rules added in 2.5 (connection string, hardcoded fallback, JWT hardcoded key) report them (tests/mythos-batch-5.test.js). Never a real credential."
+      },
+      {
+        "fingerprint": "ff9853e395b8d098",
+        "severity": "high",
+        "title": "Secret with a hardcoded fallback in source",
+        "location": "tests/secrets-iac-session.test.js",
+        "reason": "Deliberate fixture: a made-up session secret fallback that checks the session rule reports it (tests/secrets-iac-session.test.js). Reported since 2.5 added the hardcoded-fallback rule. Never a real credential."
+      },
+      {
+        "fingerprint": "1b4b4ae411ce2ff0",
+        "severity": "high",
+        "title": "Hardcoded password in source",
+        "location": "tests/vercel-main-nov10.test.js",
+        "reason": "Deliberate fixture: a fake password a test writes to a temp folder (tests/vercel-main-nov10.test.js). Never a real credential."
       }
     ]
   }

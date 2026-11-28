@@ -110,7 +110,13 @@ const BENCH_MAX_DROP = 0.02;
 // one file (1,208,781 / 3,447,458 / 360, npm pack on the branch). Room is kept for
 // the other 2.5 rules in the batch. Was 1_190_000 / 3_375_000 / 360. Same standing
 // rule (under 5 MB unpacked).
-const PACK_BUDGET = { packedBytes: 1_250_000, unpackedBytes: 3_550_000, files: 370 };
+// Raised for the 2.5.0 release (28 Nov 2026): the release packs 1,278,426 B and
+// 3,650,772 B unpacked in 367 files (npm pack on release/2.5.0). The growth since
+// the line above is the rest of the 2.5 batch: the five hardening batches from the
+// deep review, `penthera diff`, the maker and Supabase rules with their docs, and
+// the 2.5.0 changelog section (about 30 KB unpacked). Was 1_250_000 / 3_550_000 / 370.
+// Same standing rule (under 5 MB unpacked).
+const PACK_BUDGET = { packedBytes: 1_300_000, unpackedBytes: 3_700_000, files: 370 };
 
 /** Paths the npm package may contain. Anything else fails the packaging gate. */
 const PACK_ALLOW = [

@@ -16,6 +16,7 @@ const ALLOWED = {
   "bench/front-door/psl/public_suffix_list.dat": "pinned input of the registered E20 study",
   "tests/fixtures/giants/semgrep/1.180.0/output.txt": "recorded tool output for the adapter test",
   "tests/fixtures/cyclonedx/bom-1.6.schema.json": "the SBOM schema tests validate against, read offline",
+  "CHANGELOG.md": "the release notes of every version, shipped in the package; over the line since 2.5.0",
 };
 
 /** Paths over the limit that aren't allowed, and allowed paths no longer over it. */

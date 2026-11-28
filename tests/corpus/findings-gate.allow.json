@@ -1,1 +1,62 @@
-[]
+[
+  {
+    "case": "code: unsigned Stripe events",
+    "rule": "rate-limiting:Public endpoint without rate limiting",
+    "reason": "Lowered on purpose in 2.5.0: the public-route rate-limit hint went from medium to low (CHANGELOG 2.5.0, Changed). The unsigned-webhook finding on the same case keeps its severity."
+  },
+  {
+    "case": "code: unsigned Stripe events + a signature getter",
+    "rule": "rate-limiting:Public endpoint without rate limiting",
+    "reason": "Lowered on purpose in 2.5.0: the public-route rate-limit hint went from medium to low (CHANGELOG 2.5.0, Changed). The unsigned-webhook finding on the same case keeps its severity."
+  },
+  {
+    "case": "code: unsigned Stripe events + an action client factory",
+    "rule": "rate-limiting:Public endpoint without rate limiting",
+    "reason": "Lowered on purpose in 2.5.0: the public-route rate-limit hint went from medium to low (CHANGELOG 2.5.0, Changed). The unsigned-webhook finding on the same case keeps its severity."
+  },
+  {
+    "case": "code: unsigned Stripe events + a login URL getter",
+    "rule": "rate-limiting:Public endpoint without rate limiting",
+    "reason": "Lowered on purpose in 2.5.0: the public-route rate-limit hint went from medium to low (CHANGELOG 2.5.0, Changed). The unsigned-webhook finding on the same case keeps its severity."
+  },
+  {
+    "case": "code: unsigned Stripe events + a lookup by id",
+    "rule": "rate-limiting:Public endpoint without rate limiting",
+    "reason": "Lowered on purpose in 2.5.0: the public-route rate-limit hint went from medium to low (CHANGELOG 2.5.0, Changed). The unsigned-webhook finding on the same case keeps its severity."
+  },
+  {
+    "case": "code: unsigned Stripe events + a verification email",
+    "rule": "rate-limiting:Public endpoint without rate limiting",
+    "reason": "Lowered on purpose in 2.5.0: the public-route rate-limit hint went from medium to low (CHANGELOG 2.5.0, Changed). The unsigned-webhook finding on the same case keeps its severity."
+  },
+  {
+    "case": "code: unsigned Stripe events + an email validator",
+    "rule": "rate-limiting:Public endpoint without rate limiting",
+    "reason": "Lowered on purpose in 2.5.0: the public-route rate-limit hint went from medium to low (CHANGELOG 2.5.0, Changed). The unsigned-webhook finding on the same case keeps its severity."
+  },
+  {
+    "case": "code: unsigned Stripe events + a schema validator",
+    "rule": "rate-limiting:Public endpoint without rate limiting",
+    "reason": "Lowered on purpose in 2.5.0: the public-route rate-limit hint went from medium to low (CHANGELOG 2.5.0, Changed). The unsigned-webhook finding on the same case keeps its severity."
+  },
+  {
+    "case": "code: unsigned Stripe events + a header name constant",
+    "rule": "rate-limiting:Public endpoint without rate limiting",
+    "reason": "Lowered on purpose in 2.5.0: the public-route rate-limit hint went from medium to low (CHANGELOG 2.5.0, Changed). The unsigned-webhook finding on the same case keeps its severity."
+  },
+  {
+    "case": "code: unsigned Stripe events + a log line",
+    "rule": "rate-limiting:Public endpoint without rate limiting",
+    "reason": "Lowered on purpose in 2.5.0: the public-route rate-limit hint went from medium to low (CHANGELOG 2.5.0, Changed). The unsigned-webhook finding on the same case keeps its severity."
+  },
+  {
+    "case": "code: unsigned Stripe events + a parser named like HMAC",
+    "rule": "rate-limiting:Public endpoint without rate limiting",
+    "reason": "Lowered on purpose in 2.5.0: the public-route rate-limit hint went from medium to low (CHANGELOG 2.5.0, Changed). The unsigned-webhook finding on the same case keeps its severity."
+  },
+  {
+    "case": "code: unsigned Stripe events + an unwrap helper",
+    "rule": "rate-limiting:Public endpoint without rate limiting",
+    "reason": "Lowered on purpose in 2.5.0: the public-route rate-limit hint went from medium to low (CHANGELOG 2.5.0, Changed). The unsigned-webhook finding on the same case keeps its severity."
+  }
+]
