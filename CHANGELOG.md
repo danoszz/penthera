@@ -4,7 +4,7 @@ All notable changes to Penthera are documented here. Versioning follows [SemVer]
 
 ## [Unreleased]
 
-## [2.5.0] - 2026-11-30
+## [2.5.0] - 2026-11-28
 
 2.5.0 is a hardening release, with one new command. A deep review of the rules led to five batches of fixes:
 
