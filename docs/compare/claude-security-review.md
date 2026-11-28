@@ -101,7 +101,7 @@ jobs:
 Locally, before you push:
 
 ```bash
-npx penthera@2.4.0 --repo .
+npx penthera@2.5.0 --repo .
 ```
 
 Then ask Claude Code for `/security-review` on the same change.
