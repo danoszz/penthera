@@ -40,6 +40,9 @@
           "commands/init",
           "integrations",
           "before-you-publish",
+          "use-cases/vibe-coded-app-checklist",
+          "use-cases/supabase-app-security",
+          "use-cases/check-dependencies-offline",
           "commands/scan",
           "commands/giants",
           "commands/deps",
@@ -52,6 +55,7 @@
         "group": "I use AI coding tools",
         "pages": [
           "commands/agents",
+          "use-cases/check-mcp-server",
           "commands/skill",
           "commands/mcp",
           "agents-safely",
