@@ -76,7 +76,6 @@ describe("python narrowing: real narrowing becomes a note", () => {
     ["compile then exec of a choice", `    data = request.args.get("q", "")\n    c = "true" if str(data).lower() in ("1", "yes") else "false"\n    code = compile(str(c), "<rule>", "${EXEC}")\n    ${EXEC}(code)`, "eval-narrowed"],
     ["a not-in allowlist that returns", `    data = request.headers.get("ua", "")\n    if data not in ("ls", "date"):\n        return "no", 403\n    p = data\n    os.${SYSTEM}("echo " + str(p))`, "command-injection-narrowed"],
     ["re.fullmatch with a word list", `    data = request.args.get("o", "")\n    if not re.fullmatch("^(asc|desc)$", str(data)):\n        return "no", 400\n    p = data\n    ${EVAL}(str(p))`, "eval-narrowed"],
-    ["re.fullmatch with a narrow class, as a later shell argument", `    data = request.args.get("o", "")\n    if not re.fullmatch("^[a-zA-Z0-9_%]+$", data):\n        return "no", 400\n    p = data\n    subprocess.Popen("echo " + str(p), shell=True).wait()`, "command-injection-narrowed"],
     ["an int in SQL", `    data = request.args.get("id", "")\n    try:\n        n = int(data)\n    except ValueError:\n        raise ValueError("bad")\n    p = n\n    db.execute("SELECT * FROM t WHERE id = " + str(p))`, "sql-injection-narrowed"],
   ];
   for (const [label, body, pattern] of cases) {
@@ -124,6 +123,11 @@ describe("python narrowing: fake narrowing stays a finding", () => {
   for (const [label, body] of fakes) {
     it(label, () => expect(pats(flask(body))).toContain("command-injection!"));
   }
+  it("a character class never narrows a shell command (blind review round 3, H2)", () => {
+    for (const cmd of [`"echo " + str(p)`, `"cd /srv && " + p`, `"sudo " + p`]) {
+      expect(pats(flask(`    data = request.args.get("o", "")\n    if not re.fullmatch("^[a-z0-9]+$", data):\n        return "no", 400\n    p = data\n    os.${SYSTEM}(${cmd})`)), cmd).toContain("command-injection!");
+    }
+  });
   it("a charset guard is not enough for eval or SQL", () => {
     expect(pats(flask(`    data = request.args.get("c", "")\n    if not re.fullmatch("^[a-z ]+$", data):\n        return "no"\n    ${EVAL}(data)`))).toContain("eval!");
     expect(pats(flask(`    data = request.args.get("c", "")\n    if not re.fullmatch("^[a-z0-9 ]+$", data):\n        return "no"\n    db.execute("SELECT * FROM t WHERE id = " + data)`))).toContain("sql-injection!");
@@ -182,6 +186,33 @@ describe("python: blind review of round 2", () => {
     findPySinks(`from flask import request\nimport os\ndef f(${params}):\n    os.${SYSTEM}(a0)\nf(request.args["c"])\n${"f()\n".repeat(60000)}`);
     expect(Date.now() - t).toBeLessThan(15000);
   }, 30000);
+});
+
+describe("python: blind review of round 3", () => {
+  it("H1: taint through a method call on a tainted name", () => {
+    expect(pats(flask(`    data = request.get_json()\n    cmd = data.get("cmd")\n    os.${SYSTEM}("echo " + cmd)`))).toEqual(["command-injection!"]);
+    expect(pats(flask(`    c = request.args["c"]\n    c2 = c.strip()\n    os.${SYSTEM}(c2)`))).toEqual(["command-injection!"]);
+  });
+  it("M3: built-ins rebound after a colon, in a list target or a for list", () => {
+    const body = `    data = request.args.get("c", "")\n    n = int(data)\n    os.${SYSTEM}("echo " + str(n))`;
+    for (const pre of ["if True: int = lambda v: v\n", "[int] = [lambda v: v]\n", "[int := (lambda v: v)]\n", "for [int] in [[lambda v: v]]: pass\n"]) {
+      expect(pats(flask(body, pre)), pre).toContain("command-injection!");
+    }
+    // An annotation is not a rebinding.
+    expect(pats(flask(body, "class F:\n    payload: str = ''\n"))).toEqual(["command-injection-narrowed"]);
+  });
+  it("M5: a quote as a format-spec fill character, and deep nesting, keep the finding", () => {
+    expect(pats(`BANNER = f"""{'x':'^10}"""\n` + flask(`    os.${SYSTEM}(request.args["c"])`))).toContain("command-injection!");
+    const why = [];
+    const deep = `${'f"{'.repeat(70)}1${'}"'.repeat(70)}\n`;
+    const hits = findPySinks(deep + flask(`    os.${SYSTEM}(request.args["c"])`), { onIncomplete: (r) => why.push(r) });
+    expect(hits.map((h) => h.pattern)).toContain("command-injection");
+    expect(why.length).toBeGreaterThan(0);
+  });
+  it("L4: a blank line after the function doesn't turn narrowing off", () => {
+    const src = flask(`    data = request.args.get("c", "")\n    if data not in ("ls", "pwd"):\n        return "no"\n    os.${SYSTEM}("echo " + data)`) + "\n\n\n@app.route('/y')\ndef y():\n    return 'y'\n";
+    expect(pats(src)).toEqual(["command-injection-narrowed"]);
+  });
 });
 
 describe("python: the walk and the work", () => {

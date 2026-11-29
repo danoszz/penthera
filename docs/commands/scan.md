@@ -431,10 +431,8 @@ of a few fixed strings or a number by then: a choice between two literals
 (`x ? "true" : "false"`), `parseFloat`, `parseInt`, `Number` or `Math.floor`, an exact-match
 allowlist that exits (`if (!["ls", "cat"].includes(x)) return`), an anchored word-list regex
 that exits (`if (!/^(asc|desc)$/.test(x)) return`), or `z.string().regex(…).safeParse(…)` with
-`if (!parsed.success) return`. For a shell command, a regex of letters, digits, spaces and
-`_ % , : @ + =` counts too, only as an argument after a fixed program name and never with a
-blank, `-`, `.` or `/` (those let the value pick a program, an option or a path); for eval it
-doesn't. Two separate checks must agree: one
+`if (!parsed.success) return`. A character class (`/^[a-z0-9]+$/`) never narrows eval or a
+shell command: a prefix such as `cd /srv && ` or `sudo ` lets one plain word pick the program. Two separate checks must agree: one
 reads the code's structure, the other re-reads each step as one plain line. Anything else
 keeps the finding: a guard on a different name, a guard that doesn't always exit, a regex
 flag, a second declaration of the name, the name passed anywhere else, a rebound `String` or
@@ -448,15 +446,18 @@ Two more findings come from the same check in JavaScript and TypeScript. `sql-in
 <file>`: request data in the SQL text of `.query(`, `.prepare(`, `.execute(`, `.run(`, `.all(` or
 `.get(` when the text is SQL (a string that starts `SELECT`, `INSERT`, `UPDATE`, `DELETE` and
 so on), and always in `$queryRawUnsafe`, `$executeRawUnsafe`, Sequelize's `literal(`, knex's
-`raw(` and `whereRaw(`, and `sql.raw(`. Values passed as query parameters
-(`db.query(sql, [value])`, `{ text, values }`) are fine. `path-traversal in <file>`: request data
+`raw(` and `whereRaw(`, Prisma's `raw(`, and `sql.raw(`. A name counts as SQL text when any
+value assigned to it is. Values passed as query parameters (`db.query(sql, [value])`,
+`{ text, values }`, a tagged template such as ``sql`… ${x}` ``) are fine. `path-traversal in <file>`: request data
 in a path handed to `fs` (`readFile`, `writeFile`, `unlink`, `createReadStream` and the rest,
 also `fs/promises` and `fs-extra`) or to `res.sendFile` and `res.download`. Narrowing works here
 too: an allowlist in a const `new Set([...])` that only `.has()` reads, `path.resolve("/base", x)`
-or `path.join` followed by `if (!p.startsWith("/base/")) return`, a plain character class
-inside SQL quotes (`"name = '" + v + "'"`), and pg's `escapeIdentifier` and `escapeLiteral`
-when imported from `pg`. Not followed: query builders' own `where(` text, SSRF and open
-redirects (no rule yet).
+followed by `if (!p.startsWith("/base/")) return` (not `path.join`, which can end in the folder
+itself), a non-empty character class with no dot or slash in a path, a character class with no
+quote, backslash or placeholder mark (`? : $ % @`) inside one pair of SQL quotes
+(`"name = '" + v + "'"`), and pg's `escapeIdentifier` and `escapeLiteral` when imported from
+`pg` and not next to a quote. Not followed: query builders' own `where(` text, `db?.query(`,
+inline `require("fs").readFile(`, SSRF and open redirects (no rule yet).
 
 Python files (`.py`) are read by the same check, outside `venv`, `.venv`, `site-packages`,
 `__pycache__`, `.tox` and test files (`test_*.py`, `*_test.py`, `conftest.py`). Request data is
@@ -475,7 +476,7 @@ parameters are fine), and `deserialization in <file>` (`pickle`, `dill`, `marsha
 same narrowing applies, in Python form: `int(x)` or `float(x)`, `"a" if c else "b"`,
 `if x not in ("ls", "cat"): return`, and `if not re.fullmatch("^(asc|desc)$", x): return`;
 `re.match` and `re.search` don't count, `x not in ("one string")` is a substring test and
-doesn't count either, and a character class narrows shell commands only. A file with a
+doesn't count either, and a character class narrows neither eval nor a shell command. A file with a
 non-ASCII identifier, `from x import *`, a frame write or a rebound `int`, `str` or `re`
 narrows nothing. A string that never closes marks the scan incomplete.
 Not followed: validators such as jsonschema or Django REST framework serializers, values read

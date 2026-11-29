@@ -47,6 +47,51 @@ describe("sql injection", () => {
     expect(pats(fn(`  db.query("SELECT * FROM t ORDER BY " + escapeIdentifier(req.query.c));`, `const escapeIdentifier = (s) => s;\n`))).toContain("sql-injection!");
     expect(pats(fn(`  db.query("SELECT * FROM t ORDER BY " + escapeIdentifier(req.query.c));`, `const { escapeIdentifier } = require("./my-pg");\n`))).toContain("sql-injection!");
   });
+  it("blind review round 3: escapes next to quotes, quote parity, placeholders, local escapes", () => {
+    const pg = `const { escapeLiteral, escapeIdentifier } = require("pg");\n`;
+    // M1: escapeLiteral adds its own quotes; inside more quotes they cancel.
+    expect(pats(fn(`  db.query("SELECT * FROM t WHERE n = '" + escapeLiteral(req.query.n) + "'");`, pg))).toContain("sql-injection!");
+    expect(pats(fn(`  db.query("SELECT * FROM t WHERE id = '" + escapeIdentifier(req.query.c) + "'");`, pg))).toContain("sql-injection!");
+    // M1: a local escapeLiteral silences nothing.
+    expect(pats(fn(`  function escapeLiteral(s) { return "'" + s + "'"; }\n  db.query("SELECT * FROM t WHERE n = " + escapeLiteral(req.query.n));`, `const { escapeLiteral } = require("pg");\n`))).toContain("sql-injection!");
+    // M2: the left quote closes a string.
+    expect(pats(fn(`  const v = req.query.v || "";\n  if (!/^[a-zA-Z0-9 =]+$/.test(v)) { return; }\n  const w = v;\n  db.query("SELECT * FROM t WHERE a = 'x'" + w + "'x'");`))).toContain("sql-injection!");
+    expect(pats(fn(`  const v = req.query.v || "";\n  if (!/^[a-z:]+$/.test(v)) { return; }\n  const w = v;\n  db.query("SELECT * FROM t WHERE a = '" + w + "'");`))).toContain("sql-injection!");
+    // M2: a placeholder mark inside quotes.
+    expect(pats(fn(`  const v = req.query.v || "";\n  if (!/^[a-zA-Z0-9 ?]+$/.test(v)) { return; }\n  const w = v;\n  db.query("SELECT * FROM t WHERE a = '" + w + "' AND b = ?", [req.query.b]);`))).toContain("sql-injection!");
+  });
+  it("blind review round 3: path.join and an empty class keep the finding", () => {
+    expect(pats(fn(`  const R = path.join("/srv/data", req.query.f);\n  if (!R.startsWith("/srv/data/")) { return; }\n  fs.rmSync(R, { recursive: true });`, FS))).toContain("path-traversal!");
+    expect(pats(fn(`  const d = req.query.d || "";\n  if (!/^[a-z0-9_]*$/.test(d)) { return; }\n  const e = d;\n  fs.rmSync("/srv/uploads/" + e, { recursive: true });`, FS))).toContain("path-traversal!");
+  });
+  it("blind review round 3: one long line of escape calls stays fast (H4)", () => {
+    const t = Date.now();
+    findSinks(fn(`  db.query("SELECT 1" + ${"escapeLiteral(req.query.a) + ".repeat(40000)}"x");`, `const { escapeLiteral } = require("pg");\n`));
+    findSinks(`const x = \`const { ${"escapeLiteral, ".repeat(60000)}\`;\n` + fn(`  db.query("SELECT 1 " + escapeLiteral(req.query.a));`, `const { escapeLiteral } = require("pg");\n`));
+    expect(Date.now() - t).toBeLessThan(15000);
+  }, 30000);
+});
+
+describe("sql: blind review round 3, M4", () => {
+  it("SQL text it now reads", () => {
+    for (const body of [
+      "  const sql = `\n    SELECT * FROM users WHERE id = ${req.query.id}\n  `;\n  await db.query(sql);",
+      `  const base = "SELECT * FROM users";\n  await db.query(base + " WHERE id = " + req.query.id);`,
+      `  await pool.promise().query("SELECT * FROM t WHERE id = " + req.query.id);`,
+      `  db.exec("DELETE FROM t WHERE id = " + req.query.id);`,
+      `  await Prisma.raw("SELECT * FROM t WHERE id = " + req.query.id);`,
+      `  await trx.raw("SELECT * FROM t WHERE id = " + req.query.id);`,
+      `  db.query("/* by id */ SELECT * FROM t WHERE id = " + req.query.id);`,
+      `  db.query("(SELECT * FROM t WHERE id = " + req.query.id + ")");`,
+      `${"  { const sql = \"x\"; }\n".repeat(20)}  const sql = "SELECT * FROM t WHERE id = " + req.query.id;\n  db.query(sql);`,
+    ]) expect(pats(fn(body)), body.slice(0, 60)).toContain("sql-injection!");
+  });
+  it("a tagged template passes its values as parameters", () => {
+    expect(pats(fn("  await db.query(sql`SELECT * FROM t WHERE id = ${req.query.id}`);"))).toEqual([]);
+  });
+  it("a shell runner's exec is not SQL", () => {
+    expect(pats(fn(`  cp.exec("SELECT " + req.query.x);`))).not.toContain("sql-injection!");
+  });
 });
 
 describe("path traversal", () => {

@@ -28,9 +28,8 @@ describe("narrowing: real narrowing becomes a note", () => {
     ["a number, then new Function", `  const input = req.body || "";\n  const n = parseFloat(String(input));\n  const num = n;\n  new Function("return (" + String(num) + ");")();`, "eval-narrowed"],
     ["an anchored word list, then vm", `  const input = req.headers.origin || "";\n  if (!/^(asc|desc)$/.test(String(input))) { res.status(400).json({ error: "invalid" }); return; }\n  const order = input;\n  vm.runInNewContext(String(order), { Math });`, "eval-narrowed"],
     ["an exact-match allowlist, then exec", `  const input = req.headers["user-agent"] || "";\n  if (!["ls", "cat"].includes(input)) { res.status(403).json({ error: "forbidden" }); return; }\n  const bin = input;\n  cp.${EXEC}("echo " + bin, () => {});`, "command-injection-narrowed"],
-    ["a character class with no blank, dash, dot or slash, as a later argument", `  const input = req.query.id || "";\n  if (!/^[a-zA-Z0-9_]+$/.test(input)) { return res.status(400).end(); }\n  const value = input;\n  cp.spawn("echo " + value, { shell: true });`, "command-injection-narrowed"],
     ["a let written in try and catch before the guard", `  let data;\n  try { data = JSON.parse(req.body).value || ""; }\n  catch (e) { data = String(req.body); }\n  if (!["ls", "date"].includes(data)) { throw new Error("forbidden"); }\n  const bin = data;\n  cp.${EXEC}Sync("echo " + bin);`, "command-injection-narrowed"],
-    ["a zod regex with safeParse", `  const { z } = require("zod");\n  const parsed = z.string().regex(/^[a-z0-9]+$/).safeParse(req.body.name);\n  if (!parsed.success) { return res.status(400).end(); }\n  const name = parsed.data;\n  cp.${EXEC}("echo " + name, () => {});`, "command-injection-narrowed"],
+    ["a zod regex with safeParse", `  const { z } = require("zod");\n  const parsed = z.string().regex(/^(asc|desc)$/).safeParse(req.body.name);\n  if (!parsed.success) { return res.status(400).end(); }\n  const name = parsed.data;\n  cp.${EXEC}("echo " + name, () => {});`, "command-injection-narrowed"],
   ];
   for (const [label, body, pattern] of cases) {
     it(label, () => expect(patterns(fn(body))).toEqual([pattern]));
@@ -102,6 +101,11 @@ describe("narrowing: fake narrowing stays a finding", () => {
     ["B5: a character class that allows dots, for a path", `  const input = req.query.c || "";\n  if (!/^[a-zA-Z0-9._]+$/.test(input)) { return; }\n  cp.${EXEC}("rm -rf /srv/up/" + input);`],
     ["B5: a narrow class as the program itself", `  const input = req.query.c || "";\n  if (!/^[a-z]+$/.test(input)) { return; }\n  cp.${EXEC}(input);`],
     ["zod from a local object, not the zod package", `  const z = { string: () => ({ regex: () => ({ safeParse: (v) => ({ success: true, data: v }) }) }) };\n  const p = z.string().regex(/^[a-z]+$/).safeParse(req.query.x);\n  if (!p.success) { return; }\n  const v = p.data;\n  cp.${EXEC}("echo " + v);`],
+    // Blind review, round 3 (H2): a character class never narrows a shell command.
+    ["H2: a class after cd &&", `  const t = req.query.t || "";\n  if (!/^[a-z0-9]+$/.test(t)) return;\n  cp.${EXEC}("cd /srv/app && " + t);`],
+    ["H2: a class after sudo", `  const t = req.query.t || "";\n  if (!/^[a-z0-9]+$/.test(t)) return;\n  cp.${EXEC}("sudo " + t);`],
+    ["H2: a class inside $( )", `  const t = req.query.t || "";\n  if (!/^[a-z0-9]+$/.test(t)) return;\n  cp.${EXEC}("echo $(" + t + ")");`],
+    ["H2: a class piped to sh", `  const t = req.query.t || "";\n  if (!/^[a-z0-9]+$/.test(t)) return;\n  cp.${EXEC}("echo " + t + " | sh");`],
     ["a second declaration shadows the guarded name", `  const input = req.query.c || "";\n  if (!["ls"].includes(input)) { return; }\n  {\n    const input = req.query.d;\n    cp.${EXEC}("echo " + input);\n  }`],
   ];
   for (const [label, body] of fakes) {
@@ -136,11 +140,11 @@ describe("narrowing: guard regexes", () => {
     expect(regexKind("^(?:a|b)$")).toBe("set");
     expect(regexKind("^[a-zA-Z0-9 _.%\\-]+$")).toBe("charset");
     expect(regexKind("^[a-z]{1,8}$")).toBe("charset");
-    for (const bad of ["^(a|b)", "(a|b)$", "^(a|.)$", "^[\\w]+$", "^[^a]+$", "^[a-z]+", "^[!-~]+$", "^[a-z'\"]+$", "^[a-z\\\\]+$"]) {
+    for (const bad of ["^(a|b)", "(a|b)$", "^(a|.)$", "^[\\w]+$", "^[^a]+$", "^[a-z]+", "^[!-~]+$", "^[a-z'\"]+$", "^[a-z\\\\]+$", "^[a-z$]+$", "^[a-z?]+$"]) {
       expect(regexKind(bad), bad).toBe(null);
     }
     // Shell metacharacters but no quote or backslash: inside SQL quotes only, never a shell or eval.
-    for (const text of ["^[a-z;]+$", "^[a-z$]+$", "^[a-z|]+$", "^[a-zA-Z0-9_.#\\-]+$"]) expect(regexKind(text), text).toBe("textclass");
+    for (const text of ["^[a-z;]+$", "^[a-z|]+$", "^[a-zA-Z0-9_.#\\-]+$"]) expect(regexKind(text), text).toBe("textclass");
   });
 });
 
