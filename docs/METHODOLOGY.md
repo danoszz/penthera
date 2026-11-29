@@ -341,8 +341,8 @@ usually a local `.env`, is still reported, but at `low` and marked
 `localOnly`, because it is never committed. A committed key keeps its rule's
 severity.
 
-Code-execution sinks are looked for in every server code file, not only in
-recognized route handlers: `eval` and `new Function` with a non-constant
+Code-execution sinks are looked for in every server code file (JavaScript,
+TypeScript and, since 2.6, Python), not only in recognized route handlers: `eval` and `new Function` with a non-constant
 argument, `node:vm` calls, and `child_process` `exec`/`execSync`. A taint-lite
 pass marks request data (`req.body`, `req.query`, `req.params`, headers,
 cookies, uploaded files, and those fields destructured from the request) and

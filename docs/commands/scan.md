@@ -437,7 +437,27 @@ reads the code's structure, the other re-reads each step as one plain line. Anyt
 keeps the finding: a guard on a different name, a guard that doesn't always exit, a regex
 flag, a second declaration of the name, the name passed anywhere else, a rebound `String` or
 a patched prototype, a guard spread over several lines. The note says which name was
-narrowed. The call is still worth removing: one edit to the check reopens it. A file over those limits, or one that
+narrowed. The call is still worth removing: one edit to the check reopens it.
+
+Python files (`.py`) are read by the same check, outside `venv`, `.venv`, `site-packages`,
+`__pycache__`, `.tox` and test files (`test_*.py`, `*_test.py`, `conftest.py`). Request data is
+`request.args`, `form`, `json`, `get_json()`, `get_data()`, `cookies`, `headers`, `files`,
+Django's `GET`, `POST`, `COOKIES`, `META`, `FILES` and `body`, Starlette's `query_params` and
+`await request.body()`, the parameters of route functions (`@app.route`, `@app.post`,
+`@router.get`; not `Depends(…)` or the framework's own objects), and the arguments after
+`request` in a Django view. It is followed through assignments, `for` loops, `append`, and one
+step into a function in the same file. Four findings come from it: `eval in <file>` (`eval`,
+`exec` or `compile` of a value that isn't a literal; `likely` with request data, `potential`
+without), `command-injection in <file>` (request data in `os.system`, `os.popen` or
+`subprocess` with `shell=True` or `["sh", "-c", …]`), `sql-injection in <file>` (request data
+in the SQL text of `.execute(`, `.raw(`, `.extra(`, `text(` or `RawSQL(`; values passed as
+parameters are fine), and `deserialization in <file>` (`pickle`, `dill`, `marshal`,
+`jsonpickle`, or `yaml.load` without a safe `Loader`, on a value that isn't a literal). The
+same narrowing applies, in Python form: `int(x)` or `float(x)`, `"a" if c else "b"`,
+`if x not in ("ls", "cat"): return`, and `if not re.fullmatch("^(asc|desc)$", x): return`;
+`re.match` and `re.search` don't count, and a character class narrows shell commands only.
+Not followed: validators such as jsonschema or Django REST framework serializers, values read
+from a database, a queue or the environment, and calls across files. A file over those limits, or one that
 can't be read at all (a FIFO, a device, no permission), is named and makes the
 scan incomplete: it exits 2. A route or server file linked to another file in
 the project is read through the link. One linked out of the project or to

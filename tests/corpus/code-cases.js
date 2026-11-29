@@ -41,6 +41,8 @@ export const CODE_CASES = [
     `const { exec } = require("child_process");\nmodule.exports.run = async function (req, res) {\n  const cmd = req.query.cmd || "";\n  const mode = req.query.mode || "";\n  if (!["ls", "cat"].includes(mode)) { return res.sendStatus(403); }\n  exec("echo " + cmd, () => res.send("ok"));\n};\n`),
   code("eval of a choice with a request branch", "server/flag.js",
     `module.exports.flag = function (req, res) {\n  const v = req.query.on ? "true" : req.query.raw;\n  res.send(String(eval(v)));\n};\n`),
+  code("request input in a Python shell command", "app/views.py",
+    `from flask import Flask, request\nimport subprocess\napp = Flask(__name__)\n\n@app.route("/ping")\ndef ping():\n    host = request.args.get("host", "")\n    if host not in request.args.getlist("allowed"):\n        return "no", 403\n    subprocess.run("ping -c 1 " + host, shell=True)\n    return "ok"\n`),
   code("workflow runs a pull request title", ".github/workflows/triage.yml",
     `name: triage\non: pull_request_target\njobs:\n  greet:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo "\${{ github.event.pull_request.title }}"\n`),
 ];
