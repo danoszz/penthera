@@ -110,6 +110,13 @@ describe("sql: blind review round 3, M4", () => {
   });
 });
 
+describe("method names that are Object's own", () => {
+  it("x.constructor(), x.toString() and x.hasOwnProperty() don't throw", () => {
+    expect(() => findSinks(fn(`  const C = x.constructor(1);\n  y.toString();\n  z.hasOwnProperty("a");\n  w.__proto__(2);\n  db.query("SELECT * FROM t WHERE id = " + req.query.id);`))).not.toThrow();
+    expect(pats(fn(`  x.constructor(1);\n  db.query("SELECT * FROM t WHERE id = " + req.query.id);`))).toEqual(["sql-injection!"]);
+  });
+});
+
 describe("path traversal", () => {
   it("request data in a path", () => {
     expect(pats(fn(`  fs.readFileSync("/var/data/" + req.query.f, "utf8");`, FS))).toEqual(["path-traversal!"]);
