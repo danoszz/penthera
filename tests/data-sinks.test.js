@@ -37,7 +37,7 @@ describe("sql injection", () => {
     expect(pats(fn(`  const v = req.query.v || "";\n  if (!/^[a-zA-Z0-9_.#-]+$/.test(v)) { return res.status(400).end(); }\n  const name = v;\n  await User.findAll({ where: sequelize.literal("name = '" + name + "'") });`))).toEqual(["sql-injection!"]);
     expect(pats(fn(`  db.query("SELECT * FROM t ORDER BY " + escapeIdentifier(String(req.query.c)));`, `const { escapeIdentifier } = require("pg");\n`))).toEqual(["sql-injection!"]);
   });
-  it("tagged templates: only sql`` and Prisma.sql`` as the whole argument (re-review N2)", () => {
+  it("tagged templates and other tags stay findings (re-review N2)", () => {
     for (const arg of ["String.raw`SELECT * FROM t WHERE id = ${req.query.id}`", "dedent`SELECT * FROM t WHERE id = ${req.query.id}`", "sql`SELECT * FROM t WHERE id = ` + req.query.id"]) {
       expect(pats(fn(`  await db.query(${arg});`)), arg).toEqual(["sql-injection!"]);
     }
@@ -101,8 +101,9 @@ describe("sql: blind review round 3, M4", () => {
       `${"  { const sql = \"x\"; }\n".repeat(20)}  const sql = "SELECT * FROM t WHERE id = " + req.query.id;\n  db.query(sql);`,
     ]) expect(pats(fn(body)), body.slice(0, 60)).toContain("sql-injection!");
   });
-  it("a tagged template passes its values as parameters", () => {
-    expect(pats(fn("  await db.query(sql`SELECT * FROM t WHERE id = ${req.query.id}`);"))).toEqual([]);
+  it("a tagged template is reported like any argument: the tag's name proves nothing", () => {
+    expect(pats(fn("  await db.query(sql`SELECT * FROM t WHERE id = ${req.query.id}`);"))).toEqual(["sql-injection!"]);
+    expect(pats(fn("  const sql = String.raw;\n  await db.query(sql`SELECT * FROM t WHERE id = ${req.query.id}`);"))).toEqual(["sql-injection!"]);
   });
   it("a shell runner's exec is not SQL", () => {
     expect(pats(fn(`  cp.exec("SELECT " + req.query.x);`))).not.toContain("sql-injection!");

@@ -240,6 +240,18 @@ describe("python: re-review of the round-3 fixes", () => {
   }, 30000);
 });
 
+describe("python: final review", () => {
+  it("a format spec inside a sink call keeps the finding", () => {
+    for (const body of [`    n = 3\n    cmd = request.args["c"]\n    os.${SYSTEM}(f"echo {n:>3} " + cmd)`, `    t = 1.5\n    p = request.args["p"]\n    subprocess.run(f"ls {t:.2f} {p}", shell=True)`, `    uid = request.args["u"]\n    n = 3\n    cur.execute(f"SELECT * FROM t WHERE id = {uid} LIMIT {n:d}")`]) {
+      expect(pats(flask(body)).filter((p) => p.endsWith("!")), body).toHaveLength(1);
+    }
+  });
+  it("a walrus on int anywhere voids narrowing", () => {
+    const body = `    data = request.args.get("c", "")\n    n = int(data)\n    os.${SYSTEM}("echo " + str(n))`;
+    for (const pre of ["D = {\n    'a': (int := lambda v: v),\n}\n", "def g(x=(int := lambda v: v)):\n    pass\n"]) expect(pats(flask(body, pre)), pre).toContain("command-injection!");
+  });
+});
+
 describe("python: the walk and the work", () => {
   it("skips virtualenvs, caches and test files", () => {
     const dir = mkdtempSync(join(tmpdir(), "penthera-py-"));

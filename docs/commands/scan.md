@@ -448,7 +448,8 @@ Two more findings come from the same check in JavaScript and TypeScript. `sql-in
 so on), and always in `$queryRawUnsafe`, `$executeRawUnsafe`, Sequelize's `literal(`, knex's
 `raw(` and `whereRaw(`, Prisma's `raw(`, and `sql.raw(`. A name counts as SQL text when any
 value assigned to it is. Values passed as query parameters (`db.query(sql, [value])`,
-`{ text, values }`, a whole ``sql`…` `` or ``Prisma.sql`…` `` tagged template) are fine. `path-traversal in <file>`: request data
+`{ text, values }`) are fine. A tagged template (``sql`… ${x}` ``) is reported like any other
+argument, because a tag's name doesn't say what it does. `path-traversal in <file>`: request data
 in a path handed to `fs` (`readFile`, `writeFile`, `unlink`, `createReadStream` and the rest,
 also `fs/promises` and `fs-extra`) or to `res.sendFile` and `res.download`. Narrowing works here
 too: an allowlist in a const `new Set([...])` that only `.has()` reads, `path.resolve("/base", x)`
