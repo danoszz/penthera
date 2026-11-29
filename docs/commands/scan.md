@@ -419,7 +419,25 @@ module by any name (`import { runInNewContext } from "node:vm"`,
 `request` (`(r) => r.json()`), `request["json"]()`, `await params` from a
 route's context, `headers()` from `next/headers`, a dynamic `import("node:vm")`,
 `globalThis["eval"](x)` and `Reflect.apply(eval, …)`. Minified code is checked like any
-other code, and Coverage notes how many files were minified. A file over those limits, or one that
+other code, and Coverage notes how many files were minified. Request data also includes Koa's
+`ctx.query`, `ctx.params`, `ctx.headers`, `ctx.cookies.get(`, `ctx.get(` and raw bodies,
+Express's `req.get(` and `req.header(`, NestJS parameters with a request decorator
+(`@Body()`, `@Query()`, `@Param()`, `@Headers()`, `@Cookies()`, `@UploadedFile()`), and
+values passed through `const [a] = …`, `for (const t of …)` and `list.push(…)`.
+
+A sink whose request data has been narrowed is an `info` note, `Narrowed eval in <file>` or
+`Narrowed shell command in <file>`, not a finding. Narrowed means the value can only be one
+of a few fixed strings or a number by then: a choice between two literals
+(`x ? "true" : "false"`), `parseFloat`, `parseInt`, `Number` or `Math.floor`, an exact-match
+allowlist that exits (`if (!["ls", "cat"].includes(x)) return`), an anchored word-list regex
+that exits (`if (!/^(asc|desc)$/.test(x)) return`), or `z.string().regex(…).safeParse(…)` with
+`if (!parsed.success) return`. For a shell command, a regex of letters, digits, spaces and
+`_ . - % , : @ + = /` counts too; for eval it doesn't. Two separate checks must agree: one
+reads the code's structure, the other re-reads each step as one plain line. Anything else
+keeps the finding: a guard on a different name, a guard that doesn't always exit, a regex
+flag, a second declaration of the name, the name passed anywhere else, a rebound `String` or
+a patched prototype, a guard spread over several lines. The note says which name was
+narrowed. The call is still worth removing: one edit to the check reopens it. A file over those limits, or one that
 can't be read at all (a FIFO, a device, no permission), is named and makes the
 scan incomplete: it exits 2. A route or server file linked to another file in
 the project is read through the link. One linked out of the project or to
