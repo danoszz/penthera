@@ -215,6 +215,31 @@ describe("python: blind review of round 3", () => {
   });
 });
 
+describe("python: re-review of the round-3 fixes", () => {
+  it("N3: a rebinding after a ';' or a walrus in an annotation", () => {
+    const body = `    data = request.args.get("c", "")\n    n = int(data)\n    os.${SYSTEM}("echo " + str(n))`;
+    for (const pre of ["x: str; int = lambda v: v\n", "x: (int := (lambda v: v)) = 1\n"]) expect(pats(flask(body, pre)), pre).toContain("command-injection!");
+  });
+  it("N4: a walrus-looking format spec doesn't swallow the lines after it", () => {
+    expect(pats(`x = 1\nS = f"{x:='}" # '\n` + flask(`    os.${SYSTEM}(request.args["c"])`))).toContain("command-injection!");
+  });
+  it("N6: deeply nested format specs don't throw", () => {
+    const deep = `S = f"{${"x:{".repeat(8000)}${"}".repeat(8000)}"\n`;
+    expect(findPySinks(deep + flask(`    os.${SYSTEM}(request.args["c"])`), { onIncomplete() {} }).map((h) => h.pattern)).toContain("command-injection");
+  });
+  it("the second read narrows nothing: a fake guard in a string lowers no finding", () => {
+    const deep = `${'f"{'.repeat(70)}1${'}"'.repeat(70)}\n`;
+    const doc = `    """\n    if data not in ("ls",):\n        return "no"\n    """\n`;
+    const hits = findPySinks(deep + flask(`    data = request.args.get("c", "")\n${doc}    os.${SYSTEM}("echo " + data)`), { onIncomplete() {} });
+    expect(hits.map((h) => h.pattern)).toContain("command-injection");
+  });
+  it("N1: long lines of mentions stay fast", () => {
+    const t = Date.now();
+    findPySinks(flask(`    cmd = request.args.get("c", "")\n    if cmd not in ("a", "b"):\n        return\n    os.${SYSTEM}("echo " + cmd)`) + `X = [${"cmd, ".repeat(100000)}]\n` + `print(${"int, ".repeat(100000)})\n`);
+    expect(Date.now() - t).toBeLessThan(10000);
+  }, 30000);
+});
+
 describe("python: the walk and the work", () => {
   it("skips virtualenvs, caches and test files", () => {
     const dir = mkdtempSync(join(tmpdir(), "penthera-py-"));

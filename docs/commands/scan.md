@@ -448,15 +448,14 @@ Two more findings come from the same check in JavaScript and TypeScript. `sql-in
 so on), and always in `$queryRawUnsafe`, `$executeRawUnsafe`, Sequelize's `literal(`, knex's
 `raw(` and `whereRaw(`, Prisma's `raw(`, and `sql.raw(`. A name counts as SQL text when any
 value assigned to it is. Values passed as query parameters (`db.query(sql, [value])`,
-`{ text, values }`, a tagged template such as ``sql`… ${x}` ``) are fine. `path-traversal in <file>`: request data
+`{ text, values }`, a whole ``sql`…` `` or ``Prisma.sql`…` `` tagged template) are fine. `path-traversal in <file>`: request data
 in a path handed to `fs` (`readFile`, `writeFile`, `unlink`, `createReadStream` and the rest,
 also `fs/promises` and `fs-extra`) or to `res.sendFile` and `res.download`. Narrowing works here
 too: an allowlist in a const `new Set([...])` that only `.has()` reads, `path.resolve("/base", x)`
 followed by `if (!p.startsWith("/base/")) return` (not `path.join`, which can end in the folder
-itself), a non-empty character class with no dot or slash in a path, a character class with no
-quote, backslash or placeholder mark (`? : $ % @`) inside one pair of SQL quotes
-(`"name = '" + v + "'"`), and pg's `escapeIdentifier` and `escapeLiteral` when imported from
-`pg` and not next to a quote. Not followed: query builders' own `where(` text, `db?.query(`,
+itself), and a non-empty character class with no dot or slash in a path. For SQL only fixed
+values and numbers narrow: a character class inside quotes and escape helpers such as pg's
+`escapeLiteral` do not, since quoting rules differ by driver. Not followed: query builders' own `where(` text, `db?.query(`,
 inline `require("fs").readFile(`, SSRF and open redirects (no rule yet).
 
 Python files (`.py`) are read by the same check, outside `venv`, `.venv`, `site-packages`,

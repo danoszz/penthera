@@ -30,12 +30,27 @@ describe("sql injection", () => {
   it("a name inside a SQL string is not data", () => {
     expect(pats(fn(`  const name = req.query.n;\n  appDb.prepare("SELECT id, name FROM users WHERE name = ?").all(name);`))).toEqual([]);
   });
-  it("narrowed: a number, a word list, a quoted plain class, pg's escapeIdentifier", () => {
+  it("narrowed: a number and a word list; classes in quotes and pg escapes are not narrowing", () => {
     expect(pats(fn(`  const id = parseInt(req.query.id, 10);\n  db.query("SELECT * FROM t WHERE id = " + id);`))).toEqual(["sql-injection-narrowed"]);
     expect(pats(fn(`  const col = req.query.sort || "";\n  if (!["name", "date"].includes(col)) { return res.status(400).end(); }\n  const order = col;\n  db.query("SELECT * FROM t ORDER BY " + order);`))).toEqual(["sql-injection-narrowed"]);
-    expect(pats(fn(`  const v = req.query.v || "";\n  if (!/^[a-zA-Z0-9_.#-]+$/.test(v)) { return res.status(400).end(); }\n  const name = v;\n  await User.findAll({ where: sequelize.literal("name = '" + name + "'") });`))).toEqual(["sql-injection-narrowed"]);
-    expect(pats(fn(`  db.query("SELECT * FROM t ORDER BY " + escapeIdentifier(String(req.query.c)));`, `const { escapeIdentifier } = require("pg");\n`))).toEqual(["sql-injection-narrowed"]);
+    // Dropped after two reviews found quoting cases they got wrong: these stay findings.
+    expect(pats(fn(`  const v = req.query.v || "";\n  if (!/^[a-zA-Z0-9_.#-]+$/.test(v)) { return res.status(400).end(); }\n  const name = v;\n  await User.findAll({ where: sequelize.literal("name = '" + name + "'") });`))).toEqual(["sql-injection!"]);
+    expect(pats(fn(`  db.query("SELECT * FROM t ORDER BY " + escapeIdentifier(String(req.query.c)));`, `const { escapeIdentifier } = require("pg");\n`))).toEqual(["sql-injection!"]);
   });
+  it("tagged templates: only sql`` and Prisma.sql`` as the whole argument (re-review N2)", () => {
+    for (const arg of ["String.raw`SELECT * FROM t WHERE id = ${req.query.id}`", "dedent`SELECT * FROM t WHERE id = ${req.query.id}`", "sql`SELECT * FROM t WHERE id = ` + req.query.id"]) {
+      expect(pats(fn(`  await db.query(${arg});`)), arg).toEqual(["sql-injection!"]);
+    }
+    expect(pats(fn("  await prisma.$queryRawUnsafe(sql`SELECT * FROM t WHERE id = ${req.query.id}`);"))).toEqual(["sql-injection!"]);
+    expect(pats(fn(`  proc.query("SELECT * FROM t WHERE id = " + req.query.id);`))).toEqual(["sql-injection!"]);
+  });
+  it("re-review N1: a semicolon-free file with many declarations stays fast", () => {
+    let s = "async function h(req, res) {\n  const q = req.query.q\n  db.query(q)\n";
+    for (let i = 0; s.length < 1500000; i++) s += `  const v${i} = ${i}\n`;
+    const t = Date.now();
+    findSinks(s + "}\n");
+    expect(Date.now() - t).toBeLessThan(10000);
+  }, 30000);
   it("fake narrowing stays a finding", () => {
     // A plain class outside quotes: `1 OR 1` needs no quote.
     expect(pats(fn(`  const v = req.query.v || "";\n  if (!/^[a-zA-Z0-9 ]+$/.test(v)) { return; }\n  const id = v;\n  db.query("SELECT * FROM t WHERE id = " + id);`))).toContain("sql-injection!");
