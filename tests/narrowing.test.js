@@ -28,9 +28,9 @@ describe("narrowing: real narrowing becomes a note", () => {
     ["a number, then new Function", `  const input = req.body || "";\n  const n = parseFloat(String(input));\n  const num = n;\n  new Function("return (" + String(num) + ");")();`, "eval-narrowed"],
     ["an anchored word list, then vm", `  const input = req.headers.origin || "";\n  if (!/^(asc|desc)$/.test(String(input))) { res.status(400).json({ error: "invalid" }); return; }\n  const order = input;\n  vm.runInNewContext(String(order), { Math });`, "eval-narrowed"],
     ["an exact-match allowlist, then exec", `  const input = req.headers["user-agent"] || "";\n  if (!["ls", "cat"].includes(input)) { res.status(403).json({ error: "forbidden" }); return; }\n  const bin = input;\n  cp.${EXEC}("echo " + bin, () => {});`, "command-injection-narrowed"],
-    ["a shell-safe character class, then spawn with a shell", `  const input = req.query.id || "";\n  if (!/^[a-zA-Z0-9 _.-]+$/.test(input)) { return res.status(400).end(); }\n  const value = input;\n  cp.spawn("echo " + value, { shell: true });`, "command-injection-narrowed"],
+    ["a character class with no blank, dash, dot or slash, as a later argument", `  const input = req.query.id || "";\n  if (!/^[a-zA-Z0-9_]+$/.test(input)) { return res.status(400).end(); }\n  const value = input;\n  cp.spawn("echo " + value, { shell: true });`, "command-injection-narrowed"],
     ["a let written in try and catch before the guard", `  let data;\n  try { data = JSON.parse(req.body).value || ""; }\n  catch (e) { data = String(req.body); }\n  if (!["ls", "date"].includes(data)) { throw new Error("forbidden"); }\n  const bin = data;\n  cp.${EXEC}Sync("echo " + bin);`, "command-injection-narrowed"],
-    ["a zod regex with safeParse", `  const parsed = z.string().regex(/^[a-z0-9]+$/).safeParse(req.body.name);\n  if (!parsed.success) { return res.status(400).end(); }\n  const name = parsed.data;\n  cp.${EXEC}("echo " + name, () => {});`, "command-injection-narrowed"],
+    ["a zod regex with safeParse", `  const { z } = require("zod");\n  const parsed = z.string().regex(/^[a-z0-9]+$/).safeParse(req.body.name);\n  if (!parsed.success) { return res.status(400).end(); }\n  const name = parsed.data;\n  cp.${EXEC}("echo " + name, () => {});`, "command-injection-narrowed"],
   ];
   for (const [label, body, pattern] of cases) {
     it(label, () => expect(patterns(fn(body))).toEqual([pattern]));
@@ -87,6 +87,21 @@ describe("narrowing: fake narrowing stays a finding", () => {
     ["zod with a transform after the regex", `  const p = z.string().regex(/^[a-z]+$/).transform((v) => v + req.query.d).safeParse(req.body.n);\n  if (!p.success) { return; }\n  const name = p.data;\n  cp.${EXEC}("echo " + name);`],
     ["zod result read before the guard", `  const p = z.string().regex(/^[a-z]+$/).safeParse(req.body.n);\n  tamper(p);\n  if (!p.success) { return; }\n  const name = p.data;\n  cp.${EXEC}("echo " + name);`],
     ["the sink comes before the guard", `  const input = req.query.c || "";\n  cp.${EXEC}("echo " + input);\n  if (!["ls"].includes(input)) { return; }`],
+    // Blind review, round 1 (B1 to B6, F1): each must stay a finding.
+    ["B1: the value goes on past a line break", `  const n = parseInt(req.query.n)\n    + req.query.c;\n  cp.${EXEC}("echo " + n);`],
+    ["B1: an alias goes on past a line break", `  const input = req.query.c || "";\n  if (!["ls"].includes(input)) { return; }\n  const w = input\n    || req.query.d;\n  cp.${EXEC}("echo " + w);`],
+    ["B2: the guard is the body of a braceless if", `  const input = req.query.c || "";\n  if (req.query.fast)\n    if (!["ls"].includes(input)) return;\n  cp.${EXEC}("echo " + input);`],
+    ["B2: the guard is the body of a braceless while", `  const input = req.query.c || "";\n  while (req.query.loop)\n    if (!["ls"].includes(input)) return;\n  cp.${EXEC}("echo " + input);`],
+    ["B2: the guard is the body of a braceless for", `  const input = req.query.c || "";\n  for (const k of req.query.list || [])\n    if (!["ls"].includes(input)) return;\n  cp.${EXEC}("echo " + input);`],
+    ["B2: zod guard under a braceless if", `  const { z } = require("zod");\n  const p = z.string().regex(/^[a-z]+$/).safeParse(req.query.x);\n  if (req.query.fast)\n    if (!p.success) return;\n  const v = p.data;\n  cp.${EXEC}("echo " + v);`],
+    ["B3: else far before the guard", `  const input = req.query.c || "";\n  if (req.query.skip) { console.log(1); } else\n            if (!["ls"].includes(input)) return;\n  cp.${EXEC}("echo " + input);`],
+    ["B3: else and a comment before the guard", `  const input = req.query.c || "";\n  if (req.query.skip) { console.log(1); } else /* strict */\n  if (!["ls"].includes(input)) return;\n  cp.${EXEC}("echo " + input);`],
+    ["B4: a hoisted function runs the sink before the guard", `  const input = req.query.c || "";\n  run();\n  if (!["ls"].includes(input)) return;\n  function run() { cp.${EXEC}("echo " + input); }`],
+    ["B5: a character class that allows a whole command", `  const input = req.query.c || "";\n  if (!/^[a-zA-Z0-9 _.-]+$/.test(input)) { return; }\n  cp.${EXEC}(input);`],
+    ["B5: a character class that allows options", `  const input = req.query.c || "";\n  if (!/^[a-zA-Z0-9 =._-]+$/.test(input)) { return; }\n  cp.${EXEC}("tar -czf b.tgz " + input);`],
+    ["B5: a character class that allows dots, for a path", `  const input = req.query.c || "";\n  if (!/^[a-zA-Z0-9._]+$/.test(input)) { return; }\n  cp.${EXEC}("rm -rf /srv/up/" + input);`],
+    ["B5: a narrow class as the program itself", `  const input = req.query.c || "";\n  if (!/^[a-z]+$/.test(input)) { return; }\n  cp.${EXEC}(input);`],
+    ["zod from a local object, not the zod package", `  const z = { string: () => ({ regex: () => ({ safeParse: (v) => ({ success: true, data: v }) }) }) };\n  const p = z.string().regex(/^[a-z]+$/).safeParse(req.query.x);\n  if (!p.success) { return; }\n  const v = p.data;\n  cp.${EXEC}("echo " + v);`],
     ["a second declaration shadows the guarded name", `  const input = req.query.c || "";\n  if (!["ls"].includes(input)) { return; }\n  {\n    const input = req.query.d;\n    cp.${EXEC}("echo " + input);\n  }`],
   ];
   for (const [label, body] of fakes) {
@@ -102,6 +117,12 @@ describe("narrowing: fake narrowing stays a finding", () => {
     ["a shadowed parseFloat", `  const parseFloat = (x) => x;\n  const n = parseFloat(req.query.n);\n  ${EVAL}(n);`],
     ["a character-class guard is not enough for eval", `  const input = req.query.c || "";\n  if (!/^[a-z.]+$/.test(input)) { return; }\n  const code = input;\n  ${EVAL}(code);`],
     ["a let choice", `  let v = req.query.a ? "x" : "y";\n  v = req.query.b;\n  ${EVAL}(v);`],
+    ["B1: a number goes on past a line break", `  const n = parseInt(req.query.n)\n    + req.query.code;\n  ${EVAL}(n);`],
+    ["B1: a number goes on with ||", `  const n = Number(req.query.n)\n    || req.query.code;\n  ${EVAL}(n);`],
+    ["B1: a choice goes on past a line break", `  const v = req.query.a ? "a" : "b"\n    + req.query.code;\n  ${EVAL}(v);`],
+    ["B1: a member chain on the next line", `  const n = parseInt(req.query.n)\n    .constructor.constructor(req.query.code)();\n  ${EVAL}(n);`],
+    ["B6: parseFloat destructured from a module", `  const { parseFloat } = require("./util");\n  const n = parseFloat(req.query.code);\n  ${EVAL}(n);`],
+    ["B6: parseFloat patched on global", `  global.parseFloat = (s) => s;\n  const n = parseFloat(req.query.code);\n  ${EVAL}(n);`],
     ["a choice used in a template with request data", "  const v = req.query.a ? \"x\" : \"y\";\n  " + EVAL + "(`${v}${req.query.b}`);"],
   ];
   for (const [label, body] of evalFakes) {
@@ -136,6 +157,9 @@ describe("taint: sources and flows added for E23", () => {
     expect(n).toContain("data");
     expect(n).not.toContain("string");
   });
+  it("F1: a typed declarator before the tainted one", () => {
+    expect(names(`let a: number, b = req.query.cmd;\n`)).toContain("b");
+  });
   it("array destructuring, for-of and push", () => {
     expect(names(`const [first] = String(req.query.a).split(",");\n`)).toContain("first");
     expect(names(`const parts = [];\nfor (const t of String(req.query.a).split(",")) { parts.push(t); }\nconst joined = parts.join(",");\n`)).toEqual(expect.arrayContaining(["t", "parts", "joined"]));
@@ -158,6 +182,15 @@ describe("narrowing: work stays bounded on crafted input (rows 15, 17, 27)", () 
   it("long whitespace and question marks around a choice", () => {
     const src = fn(`  const v = c ? "a" : "b";${" ".repeat(400000)}?"${"a".repeat(1000)}\n  ${EVAL}(v);`);
     expect(time(src)).toBeLessThan(10000);
+  }, 30000);
+  // Blind review round 1, D1 and D2: one long line of sinks, and one narrowed name per line.
+  it("one long line of eval calls (D1)", () => {
+    expect(time(`async function h(req, res) {\n${`${EVAL}(a);`.repeat(500000)}}\n`)).toBeLessThan(10000);
+  }, 30000);
+  it("a narrowed name per line, each with a sink (D2)", () => {
+    let s = "async function h(req, res) {\n";
+    for (let i = 0; s.length < 1500000; i++) s += `const v${i} = req.query.a ? "a" : "b";\n${EVAL}(v${i});\n`;
+    expect(time(s + "}\n")).toBeLessThan(10000);
   }, 30000);
   it("deep nesting between a let and its guard", () => {
     const src = fn(`  let v = "ls";\n${"  if (x) {\n".repeat(20000)}${"  }\n".repeat(20000)}  if (!["ls"].includes(v)) { return; }\n  cp.${EXEC}("echo " + v + req.query.q);`);

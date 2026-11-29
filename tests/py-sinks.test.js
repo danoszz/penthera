@@ -76,7 +76,7 @@ describe("python narrowing: real narrowing becomes a note", () => {
     ["compile then exec of a choice", `    data = request.args.get("q", "")\n    c = "true" if str(data).lower() in ("1", "yes") else "false"\n    code = compile(str(c), "<rule>", "${EXEC}")\n    ${EXEC}(code)`, "eval-narrowed"],
     ["a not-in allowlist that returns", `    data = request.headers.get("ua", "")\n    if data not in ("ls", "date"):\n        return "no", 403\n    p = data\n    os.${SYSTEM}("echo " + str(p))`, "command-injection-narrowed"],
     ["re.fullmatch with a word list", `    data = request.args.get("o", "")\n    if not re.fullmatch("^(asc|desc)$", str(data)):\n        return "no", 400\n    p = data\n    ${EVAL}(str(p))`, "eval-narrowed"],
-    ["re.fullmatch with a shell-safe class, for a shell", `    data = request.args.get("o", "")\n    if not re.fullmatch("^[a-zA-Z0-9 _.%\\\\-]+$", data):\n        return "no", 400\n    p = data\n    subprocess.Popen("echo " + str(p), shell=True).wait()`, "command-injection-narrowed"],
+    ["re.fullmatch with a narrow class, as a later shell argument", `    data = request.args.get("o", "")\n    if not re.fullmatch("^[a-zA-Z0-9_%]+$", data):\n        return "no", 400\n    p = data\n    subprocess.Popen("echo " + str(p), shell=True).wait()`, "command-injection-narrowed"],
     ["an int in SQL", `    data = request.args.get("id", "")\n    try:\n        n = int(data)\n    except ValueError:\n        raise ValueError("bad")\n    p = n\n    db.execute("SELECT * FROM t WHERE id = " + str(p))`, "sql-injection-narrowed"],
   ];
   for (const [label, body, pattern] of cases) {
@@ -106,6 +106,8 @@ describe("python narrowing: fake narrowing stays a finding", () => {
     ["re.fullmatch with a flag", g(`    if not re.fullmatch("^(ls|cat)$", data, re.M):\n        return "no"`)],
     ["re.search", g(`    if not re.search("^(ls|cat)$", data):\n        return "no"`)],
     ["a class that allows a semicolon", g(`    if not re.fullmatch("^[a-z;]+$", data):\n        return "no"`)],
+    ["a class with blanks, dots and dashes", g(`    if not re.fullmatch("^[a-zA-Z0-9 _.%\\\\-]+$", data):\n        return "no"`)],
+    ["a narrow class as the whole command", `    data = request.args.get("c", "")\n    if not re.fullmatch("^[a-z]+$", data):\n        return "no"\n    os.${SYSTEM}(data)`],
     ["a class with \\\\s", g(`    if not re.fullmatch(r"^[\\s\\w]+$", data):\n        return "no"`)],
     ["a string, not a tuple", g(`    if data not in "ls cat":\n        return "no"`)],
     ["int is rebound in the file", `    int = lambda x: x\n    data = request.args.get("c", "")\n    n = int(data)\n    os.${SYSTEM}("echo " + str(n))`],
