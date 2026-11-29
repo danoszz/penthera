@@ -246,6 +246,15 @@ describe("python: final review", () => {
       expect(pats(flask(body)).filter((p) => p.endsWith("!")), body).toHaveLength(1);
     }
   });
+  it("verification review: a walrus padded, after a backslash or on the next line; nested calls stay fast", () => {
+    const body = `    data = request.args.get("c", "")\n    n = int(data)\n    os.${SYSTEM}("echo " + str(n))`;
+    for (const pre of [`def g(x=(int${" ".repeat(60)}:= lambda v: v)):\n    pass\n`, "D = {'a': (int \\\n    := lambda v: v)}\n", "D = {'a': (int\n    := lambda v: v)}\n"]) {
+      expect(pats(flask(body, pre)), pre).toContain("command-injection!");
+    }
+    const t = Date.now();
+    findPySinks(flask(`    x = ${"f(".repeat(20000)}f"{n:>3}"${")".repeat(20000)}\n    os.${SYSTEM}(request.args["c"])`), { onIncomplete() {} });
+    expect(Date.now() - t).toBeLessThan(10000);
+  }, 30000);
   it("a walrus on int anywhere voids narrowing", () => {
     const body = `    data = request.args.get("c", "")\n    n = int(data)\n    os.${SYSTEM}("echo " + str(n))`;
     for (const pre of ["D = {\n    'a': (int := lambda v: v),\n}\n", "def g(x=(int := lambda v: v)):\n    pass\n"]) expect(pats(flask(body, pre)), pre).toContain("command-injection!");
