@@ -136,9 +136,11 @@ describe("narrowing: guard regexes", () => {
     expect(regexKind("^(?:a|b)$")).toBe("set");
     expect(regexKind("^[a-zA-Z0-9 _.%\\-]+$")).toBe("charset");
     expect(regexKind("^[a-z]{1,8}$")).toBe("charset");
-    for (const bad of ["^(a|b)", "(a|b)$", "^(a|.)$", "^[a-z;]+$", "^[\\w]+$", "^[^a]+$", "^[a-z]+", "^[!-~]+$", "^[a-z$]+$", "^[a-z|]+$"]) {
+    for (const bad of ["^(a|b)", "(a|b)$", "^(a|.)$", "^[\\w]+$", "^[^a]+$", "^[a-z]+", "^[!-~]+$", "^[a-z'\"]+$", "^[a-z\\\\]+$"]) {
       expect(regexKind(bad), bad).toBe(null);
     }
+    // Shell metacharacters but no quote or backslash: inside SQL quotes only, never a shell or eval.
+    for (const text of ["^[a-z;]+$", "^[a-z$]+$", "^[a-z|]+$", "^[a-zA-Z0-9_.#\\-]+$"]) expect(regexKind(text), text).toBe("textclass");
   });
 });
 

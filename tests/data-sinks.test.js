@@ -1,0 +1,84 @@
+/**
+ * SQL and path sinks in JavaScript and TypeScript (code-sinks.js dataSinks, E23 round 3).
+ * Sources are text in memory; nothing is executed.
+ */
+import { describe, it, expect } from "vitest";
+import { findSinks } from "../lib/whitebox/code-sinks.js";
+
+const pats = (src) => findSinks(src).map((h) => `${h.pattern}${h.tainted ? "!" : ""}`).sort();
+const fn = (body, head = "") => `${head}async function handler(req, res) {\n${body}\n  res.json({ ok: true });\n}\nmodule.exports = { handler };\n`;
+const FS = `const fs = require("fs");\nconst path = require("path");\n`;
+
+describe("sql injection", () => {
+  it("request data in SQL text", () => {
+    expect(pats(fn(`  db.query("SELECT * FROM t WHERE n = '" + req.query.n + "'");`))).toEqual(["sql-injection!"]);
+    expect(pats(fn(`  const q = req.body.q;\n  await prisma.$queryRawUnsafe(\`SELECT * FROM t WHERE n = '\${q}'\`);`))).toEqual(["sql-injection!"]);
+    expect(pats(fn(`  await knex("t").whereRaw("name = '" + req.query.n + "'");`))).toEqual(["sql-injection!"]);
+    expect(pats(fn(`  const sql = "DELETE FROM t WHERE id = " + req.params.id;\n  appDb.prepare(sql).run();`))).toEqual(["sql-injection!"]);
+    expect(pats(fn(`  await sequelize.query("SELECT * FROM t WHERE id = " + req.query.id);`))).toEqual(["sql-injection!"]);
+  });
+  it("parameters, not SQL text, carry the request data", () => {
+    expect(pats(fn(`  appDb.prepare("SELECT id, name FROM users WHERE name = ?").all(req.query.n);`))).toEqual([]);
+    expect(pats(fn(`  await db.query("SELECT * FROM t WHERE id = $1", [req.query.id]);`))).toEqual([]);
+    expect(pats(fn(`  await db.query({ name: "by-id", text: "SELECT * FROM t WHERE id = $1", values: [req.query.id] });`))).toEqual([]);
+    expect(pats(fn(`  await db.query({ text: "SELECT * FROM t WHERE id = " + req.query.id });`))).toEqual(["sql-injection!"]);
+  });
+  it("not SQL: a generic query() with no SQL text", () => {
+    expect(pats(fn(`  searchIndex.query(req.query.q);`))).toEqual([]);
+    expect(pats(fn(`  cache.get(req.query.key);`))).toEqual([]);
+  });
+  it("a name inside a SQL string is not data", () => {
+    expect(pats(fn(`  const name = req.query.n;\n  appDb.prepare("SELECT id, name FROM users WHERE name = ?").all(name);`))).toEqual([]);
+  });
+  it("narrowed: a number, a word list, a quoted plain class, pg's escapeIdentifier", () => {
+    expect(pats(fn(`  const id = parseInt(req.query.id, 10);\n  db.query("SELECT * FROM t WHERE id = " + id);`))).toEqual(["sql-injection-narrowed"]);
+    expect(pats(fn(`  const col = req.query.sort || "";\n  if (!["name", "date"].includes(col)) { return res.status(400).end(); }\n  const order = col;\n  db.query("SELECT * FROM t ORDER BY " + order);`))).toEqual(["sql-injection-narrowed"]);
+    expect(pats(fn(`  const v = req.query.v || "";\n  if (!/^[a-zA-Z0-9_.#-]+$/.test(v)) { return res.status(400).end(); }\n  const name = v;\n  await User.findAll({ where: sequelize.literal("name = '" + name + "'") });`))).toEqual(["sql-injection-narrowed"]);
+    expect(pats(fn(`  db.query("SELECT * FROM t ORDER BY " + escapeIdentifier(String(req.query.c)));`, `const { escapeIdentifier } = require("pg");\n`))).toEqual(["sql-injection-narrowed"]);
+  });
+  it("fake narrowing stays a finding", () => {
+    // A plain class outside quotes: `1 OR 1` needs no quote.
+    expect(pats(fn(`  const v = req.query.v || "";\n  if (!/^[a-zA-Z0-9 ]+$/.test(v)) { return; }\n  const id = v;\n  db.query("SELECT * FROM t WHERE id = " + id);`))).toContain("sql-injection!");
+    // A class with a quote, inside quotes.
+    expect(pats(fn(`  const v = req.query.v || "";\n  if (!/^[a-z']+$/.test(v)) { return; }\n  const n = v;\n  db.query("SELECT * FROM t WHERE n = '" + n + "'");`))).toContain("sql-injection!");
+    // Quotes that don't match.
+    expect(pats(fn(`  const v = req.query.v || "";\n  if (!/^[a-z;]+$/.test(v)) { return; }\n  const n = v;\n  db.query("SELECT * FROM t WHERE n = '" + n + "\\"");`))).toContain("sql-injection!");
+    // escapeIdentifier that is not pg's.
+    expect(pats(fn(`  db.query("SELECT * FROM t ORDER BY " + escapeIdentifier(req.query.c));`, `const escapeIdentifier = (s) => s;\n`))).toContain("sql-injection!");
+    expect(pats(fn(`  db.query("SELECT * FROM t ORDER BY " + escapeIdentifier(req.query.c));`, `const { escapeIdentifier } = require("./my-pg");\n`))).toContain("sql-injection!");
+  });
+});
+
+describe("path traversal", () => {
+  it("request data in a path", () => {
+    expect(pats(fn(`  fs.readFileSync("/var/data/" + req.query.f, "utf8");`, FS))).toEqual(["path-traversal!"]);
+    expect(pats(fn(`  res.sendFile(path.join(__dirname, req.params.name));`, FS))).toEqual(["path-traversal!"]);
+    expect(pats(fn(`  await fsp.unlink(req.body.p);`, `const fsp = require("fs/promises");\n`))).toEqual(["path-traversal!"]);
+    expect(pats(fn(`  readFile(req.query.f, () => {});`, `const { readFile } = require("node:fs");\n`))).toEqual(["path-traversal!"]);
+    expect(pats(fn(`  fs.promises.rm(req.query.f);`, FS))).toEqual(["path-traversal!"]);
+    expect(pats(fn(`  fs.renameSync("/tmp/a", req.query.to);`, FS))).toEqual(["path-traversal!"]);
+  });
+  it("the contents, not the path, carry the request data", () => {
+    expect(pats(fn(`  fs.writeFileSync("/var/data/log.txt", req.body.text);`, FS))).toEqual([]);
+  });
+  it("narrowed: a frozen Set, a fixed prefix after path.resolve", () => {
+    expect(pats(fn(`  const name = req.query.f || "";\n  const allowed = new Set(["a.json", "b.json"]);\n  if (!allowed.has(name)) { return res.status(403).end(); }\n  const p = "/var/data/" + name;\n  fs.readFileSync(p, "utf8");`, FS))).toEqual(["path-traversal-narrowed"]);
+    expect(pats(fn(`  const resolved = path.resolve("/var/app/data", req.query.f);\n  if (!resolved.startsWith("/var/app/data/")) { return res.status(403).end(); }\n  const p = resolved;\n  fs.unlinkSync(p);`, FS))).toEqual(["path-traversal-narrowed"]);
+  });
+  it("fake narrowing stays a finding", () => {
+    // The Set can be added to.
+    expect(pats(fn(`  const name = req.query.f || "";\n  const allowed = new Set(["a.json"]);\n  allowed.add(name);\n  if (!allowed.has(name)) { return; }\n  fs.readFileSync("/var/data/" + name);`, FS))).toContain("path-traversal!");
+    // A prefix without the trailing slash: /var/app/data-evil passes.
+    expect(pats(fn(`  const resolved = path.resolve("/var/app/data", req.query.f);\n  if (!resolved.startsWith("/var/app/data")) { return; }\n  fs.unlinkSync(resolved);`, FS))).toContain("path-traversal!");
+    // A prefix for another base.
+    expect(pats(fn(`  const resolved = path.resolve("/var/app/data", req.query.f);\n  if (!resolved.startsWith("/var/")) { return; }\n  fs.unlinkSync(resolved);`, FS))).toContain("path-traversal!");
+    // Checked, then joined again with request data.
+    expect(pats(fn(`  const resolved = path.resolve("/var/app/data", req.query.f);\n  if (!resolved.startsWith("/var/app/data/")) { return; }\n  fs.unlinkSync(resolved + req.query.g);`, FS))).toContain("path-traversal!");
+    // A relative base.
+    expect(pats(fn(`  const resolved = path.resolve("data", req.query.f);\n  if (!resolved.startsWith("data/")) { return; }\n  fs.unlinkSync(resolved);`, FS))).toContain("path-traversal!");
+    // path rebound.
+    expect(pats(fn(`  const resolved = path.resolve("/var/app/data", req.query.f);\n  if (!resolved.startsWith("/var/app/data/")) { return; }\n  fs.unlinkSync(resolved);`, `const fs = require("fs");\nconst path = { resolve: (a, b) => b };\n`))).toContain("path-traversal!");
+    // A plain class with dots: ".." passes.
+    expect(pats(fn(`  const v = req.query.f || "";\n  if (!/^[a-z.]+$/.test(v)) { return; }\n  fs.unlinkSync("/var/data/" + v);`, FS))).toContain("path-traversal!");
+  });
+});

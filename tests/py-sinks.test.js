@@ -130,6 +130,60 @@ describe("python narrowing: fake narrowing stays a finding", () => {
   });
 });
 
+describe("python: blind review of round 2", () => {
+  const sys = (body, extra = "") => flask(body, extra);
+  it("H1: an f-string with a quote in a field doesn't hide the code after it", () => {
+    expect(pats(`BANNER = f"""{'['}"""\n` + flask(`    os.${SYSTEM}(request.args["c"])`))).toContain("command-injection!");
+    expect(pats(flask(`    x = f"{'('}"; os.${SYSTEM}(request.args["c"])`))).toContain("command-injection!");
+    expect(pats(flask(`    os.${SYSTEM}(f"echo \\{request.args['c']}")`))).toContain("command-injection!");
+  });
+  it("H1: a string that never closes makes the file incomplete", () => {
+    const why = [];
+    findPySinks(`x = "open\nos.${SYSTEM}(request.args['c'])\n`, { onIncomplete: (r) => why.push(r) });
+    expect(why.join()).toMatch(/never closes/);
+  });
+  const guarded = (extra) => `    cmd = request.args.get("c", "")\n    if cmd not in ("ls", "pwd"):\n        return "no"\n${extra}    os.${SYSTEM}("echo " + cmd)`;
+  const stays = [
+    ["N1: an NFKC twin of the name", guarded(`    \u{1D41C}\u{1D426}\u{1D41D} = request.args.get("d", "")\n`)],
+    ["N2: a walrus split inside a triple-quoted f-string", guarded(`    log = f"""{(cmd\n        := request.args.get("d", ""))}"""\n`)],
+    ["N5: not in a parenthesized string", `    cmd = request.args.get("c", "")\n    if cmd not in ("ls; cat /etc/passwd"):\n        return "no"\n    os.${SYSTEM}("echo " + cmd)`],
+    ["N6: a frame write after the guard", guarded(`    sys._getframe().f_locals["cmd"] = request.args["d"]\n`)],
+  ];
+  for (const [label, body] of stays) it(label, () => expect(pats(sys(body))).toContain("command-injection!"));
+  const intBody = `    data = request.args.get("c", "")\n    n = int(data)\n    os.${SYSTEM}("echo " + str(n))`;
+  for (const [label, pre] of [
+    ["N3: int as a tuple target", "int, _unused = (lambda v: v), 0\n"],
+    ["N3: int in parentheses", "(int) = lambda v: v\n"],
+    ["N3: int by walrus", "if (int := lambda v: v):\n    pass\n"],
+    ["N4: from x import *", "from helpers import *\n"],
+  ]) it(label, () => expect(pats(sys(intBody, pre))).toContain("command-injection!"));
+  it("N3: int as a parameter", () => {
+    expect(pats(`import os\nfrom flask import request\ndef run(int, value):\n    n = int(value)\n    os.${SYSTEM}("echo " + str(n))\n@app.route("/x")\ndef h():\n    run(lambda v: v, request.args["c"])\n`)).toContain("command-injection!");
+  });
+  it("N4: re imported from another module", () => {
+    expect(pats(sys(`    data = request.args.get("o", "")\n    if not re.fullmatch("^(asc|desc)$", data):\n        return "no"\n    os.${SYSTEM}("sort " + data)`, "from helpers import re\n"))).toContain("command-injection!");
+  });
+  it("M1: taint through self.attr", () => {
+    expect(pats(`from flask import request\nimport os\nclass V:\n    def get(self):\n        self.cmd = request.args["c"]\n        os.${SYSTEM}(self.cmd)\n`)).toEqual(["command-injection!"]);
+  });
+  it("M2: bash -lc, sudo sh -c, os.execl", () => {
+    for (const call of [`subprocess.run(["bash", "-lc", request.args["c"]])`, `subprocess.run(["sudo", "sh", "-c", request.args["c"]])`, `os.execl("/bin/sh", "sh", "-c", request.args["c"])`, `os.execv("/bin/sh", ["sh", "-c", request.args["c"]])`]) {
+      expect(pats(sys(`    ${call}`)), call).toEqual(["command-injection!"]);
+    }
+  });
+  it("M3: SQL by .format, and no first-N cap a decoy can fill", () => {
+    expect(pats(sys(`    Q = "SELECT * FROM t WHERE n = '{}'"\n    cursor.execute(Q.format(request.args["n"]))`))).toEqual(["sql-injection!"]);
+    expect(pats(sys(`${"    sql = 'x'\n".repeat(80)}    sql = "SELECT * FROM t WHERE n = " + request.args["n"]\n    cursor.execute(sql)`))).toEqual(["sql-injection!"]);
+  });
+  it("H2, H3: many defs, guards and a wide local function stay fast", () => {
+    const t = Date.now();
+    findPySinks(sys("    pass") + `def f():\n    c = request.args["c"]\n    if c not in ("a", "b"):\n        return\n    os.${SYSTEM}("echo " + c)\n`.repeat(12000));
+    const params = Array.from({ length: 5000 }, (_, i) => `a${i}`).join(", ");
+    findPySinks(`from flask import request\nimport os\ndef f(${params}):\n    os.${SYSTEM}(a0)\nf(request.args["c"])\n${"f()\n".repeat(60000)}`);
+    expect(Date.now() - t).toBeLessThan(15000);
+  }, 30000);
+});
+
 describe("python: the walk and the work", () => {
   it("skips virtualenvs, caches and test files", () => {
     const dir = mkdtempSync(join(tmpdir(), "penthera-py-"));
