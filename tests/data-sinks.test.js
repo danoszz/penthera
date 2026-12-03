@@ -235,6 +235,9 @@ describe("path traversal: an anchored regex capture (PR 360)", () => {
     }
     expect(pats(srv(`  const m = ${re}.exec(url.pathname);\n  const run = (...{ 0: SITE }) => m && existsSync(join(SITE, m[1]));\n  run(url.searchParams.get("d"));`))).toContain("path-traversal!");
   });
+  it("stays a finding: review 5 (a grouping paren after export default)", () => {
+    expect(pats(`import { existsSync } from "node:fs";\nimport { join } from "node:path";\nconst SITE = "/s";\nconst url = new URL(req.url, "http://x");\nconst m = ${re}.exec(url.pathname);\nexport default (m[1]) = url.searchParams.get("f");\nif (m && existsSync(join(SITE, m[1]))) console.log(1);\n`)).toContain("path-traversal!");
+  });
   it("stays a finding: a hoisted local join, and an import that is only text", () => {
     expect(pats(`import { existsSync } from "node:fs";\nimport { join } from "node:path";\nconst SITE = "/s";\nexport async function h(req) {\n  const url = new URL(req.url, "http://x");\n  const m = ${re}.exec(url.pathname);\n  if (m && existsSync(join(SITE, m[1]))) return;\n  function join(a, b) { return url.searchParams.get("f"); }\n}\n`)).toContain("path-traversal!");
     expect(pats(`import { existsSync } from "node:fs";\nconst doc = 'import { join } from "node:path"';\nconst join = (a, b) => b;\nconst SITE = "/s";\nexport async function h(req) {\n  const url = new URL(req.url, "http://x");\n  const m = ${re}.exec(url.pathname);\n  if (m && existsSync(join(SITE, m[1]))) return;\n}\n`)).toContain("path-traversal!");
