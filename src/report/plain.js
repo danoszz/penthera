@@ -141,6 +141,26 @@ const RULES = {
     why: "Without a state check, someone can send a link that logs a visitor into the attacker's account.",
     act: "Store a random state in a cookie before the redirect and compare it in the callback, or let your auth library run the flow.",
   },
+  "crypto-rsa-short-key": {
+    why: "An RSA key this short can be broken today with rented computers, so what it signs or protects is open.",
+    act: "Make a new key of 2048 bits or more, or an elliptic-curve key, and retire the old one.",
+  },
+  "crypto-weak-signature-hash": {
+    why: "SHA-1 and MD5 collisions are practical, so someone can make a forged file that carries a valid signature.",
+    act: "Sign and verify with SHA-256 or stronger.",
+  },
+  "crypto-classical-kex": {
+    why: "Safe today, but data recorded now could be decrypted once large quantum computers exist.",
+    act: "For data that must stay secret for years, plan a hybrid with ML-KEM, or let TLS carry the data.",
+  },
+  "crypto-classical-tls-groups": {
+    why: "Your TLS group list leaves out the post-quantum hybrid, so recorded traffic could be decrypted later.",
+    act: "Put X25519MLKEM768 first in the list, or remove the pin and keep the library's default.",
+  },
+  "tls-pq-key-exchange": {
+    why: "Your site's TLS key exchange is classical, so traffic recorded today could be decrypted later by a quantum computer.",
+    act: "Use a host or CDN that offers X25519MLKEM768, or upgrade the server's TLS library to OpenSSL 3.5 or later.",
+  },
 };
 
 // By category, when the rule id says nothing more.

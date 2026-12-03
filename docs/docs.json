@@ -41,6 +41,7 @@
           "integrations",
           "before-you-publish",
           "commands/scan",
+          "post-quantum",
           "commands/giants",
           "commands/deps",
           "commands/install",
