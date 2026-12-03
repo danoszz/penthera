@@ -117,6 +117,38 @@ describe("method names that are Object's own", () => {
   });
 });
 
+describe("path traversal: a folder check with a non-literal base (PR 360)", () => {
+  const HEAD = `import { readFileSync, existsSync, rmSync } from "node:fs";\nimport { join, normalize, resolve, sep } from "node:path";\n`;
+  const srv = (body) => `${HEAD}export function serve(dir) {\n  const root = resolve(dir);\n  return (req, res) => {\n    const p = decodeURIComponent(new URL(req.url, "http://x").pathname);\n${body}\n  };\n}\n`;
+  it("narrows resolve(base, x) and normalize(join(base, x)) checked with base + sep", () => {
+    expect(pats(srv(`    const file = resolve(root, "." + p);\n    if (!file.startsWith(root + sep)) { res.writeHead(403).end(); return; }\n    return readFileSync(file);`))).toEqual(["path-traversal-narrowed"]);
+    expect(pats(srv(`    const file = normalize(join(root, p));\n    if (file !== root && !file.startsWith(root + sep)) { res.writeHead(403).end(); return; }\n    return existsSync(file);`))).toEqual(["path-traversal-narrowed"]);
+    expect(pats(srv(`    const file = resolve(root, "." + p);\n    if (!file.startsWith(root + "/")) return;\n    return readFileSync(file);`))).toEqual(["path-traversal-narrowed"]);
+  });
+  const stays = [
+    ["the guard on a different variable", `    const file = resolve(root, "." + p);\n    const other = resolve(root, "x");\n    if (!other.startsWith(root + sep)) return;\n    return readFileSync(file);`],
+    ["a let reassigned after the guard", `    let file = resolve(root, "." + p);\n    if (!file.startsWith(root + sep)) return;\n    file = p;\n    return readFileSync(file);`],
+    ["startsWith(base) without the separator", `    const file = resolve(root, "." + p);\n    if (!file.startsWith(root)) return;\n    return readFileSync(file);`],
+    ["the guard in a branch that doesn't return", `    const file = resolve(root, "." + p);\n    if (!file.startsWith(root + sep)) { console.log("outside"); }\n    return readFileSync(file);`],
+    ["the guard after the read", `    const file = resolve(root, "." + p);\n    const out = readFileSync(file);\n    if (!file.startsWith(root + sep)) return;\n    return out;`],
+    ["a let mutated between the value and the guard", `    let file = resolve(root, "." + p);\n    file += "/../..";\n    if (!file.startsWith(root + sep)) return;\n    return readFileSync(file);`],
+    ["the guard under a braceless if", `    const file = resolve(root, "." + p);\n    if (p.length > 3)\n      if (!file.startsWith(root + sep)) return;\n    return readFileSync(file);`],
+    ["a base from the request", `    const base = new URL(req.url, "http://x").searchParams.get("dir");\n    const file = resolve(base, "." + p);\n    if (!file.startsWith(base + sep)) return;\n    return readFileSync(file);`],
+    ["a let base", `    let b = root;\n    const file = resolve(b, "." + p);\n    if (!file.startsWith(b + sep)) return;\n    b = "/";\n    return readFileSync(file);`],
+    ["the guard checks a different base", `    const other = resolve("/tmp");\n    const file = resolve(root, "." + p);\n    if (!file.startsWith(other + sep)) return;\n    return readFileSync(file);`],
+    ["|| in place of &&", `    const file = resolve(root, "." + p);\n    if (file !== root || !file.startsWith(root + sep)) return;\n    return readFileSync(file);`],
+    ["a value built after the check", `    const file = resolve(root, "." + p);\n    if (file !== root && !file.startsWith(root + sep)) return;\n    return readFileSync(\`\${file}.html\`);`],
+    ["a folder-or-root check before rm", `    const file = resolve(root, "." + p);\n    if (file !== root && !file.startsWith(root + sep)) return;\n    rmSync(file, { recursive: true });`],
+    ["a resolve that is not node:path's", `    const resolve2 = (a, b) => b;\n    const file = resolve2(root, p);\n    if (!file.startsWith(root + sep)) return;\n    return readFileSync(file);`],
+    ["a join without normalize", `    const file = join(root, p);\n    if (!file.startsWith(root + sep)) return;\n    return readFileSync(file);`],
+    ["a local sep", `    const sep2 = "";\n    const file = resolve(root, "." + p);\n    if (!file.startsWith(root + sep2)) return;\n    return readFileSync(file);`],
+  ];
+  for (const [label, body] of stays) it(`stays a finding: ${label}`, () => expect(pats(srv(body))).toContain("path-traversal!"));
+  it("stays a finding: resolve imported from another module", () => {
+    expect(pats(`import { readFileSync } from "node:fs";\nimport { resolve, sep } from "./paths.js";\nexport function h(req, root0) {\n  const root = root0;\n  const file = resolve(root, req.query.f);\n  if (!file.startsWith(root + sep)) return;\n  return readFileSync(file);\n}\n`)).toContain("path-traversal!");
+  });
+});
+
 describe("path traversal: an anchored regex capture (PR 360)", () => {
   const HEAD = `import { existsSync } from "node:fs";\nimport { join } from "node:path";\nconst SITE = "/srv/site";\n`;
   const srv = (body) => `${HEAD}export async function handle(req, res) {\n  const url = new URL(req.url, "http://localhost");\n${body}\n}\n`;
