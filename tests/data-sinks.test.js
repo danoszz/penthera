@@ -167,6 +167,25 @@ describe("path traversal: a folder check with a non-literal base (PR 360)", () =
     expect(pats(body(`function f(sep) { return sep; }\n`))).toContain("path-traversal!");
     expect(pats(body(`const g = (resolve) => resolve;\n`))).toContain("path-traversal!");
   });
+  // Blind review 3 of PR 360: each must stay a finding.
+  it("stays a finding: an alias of a checked path loses nothing", () => {
+    const H2 = `import { readFileSync, rmSync } from "node:fs";\nimport { join, normalize, resolve, sep } from "node:path";\n`;
+    expect(pats(`${H2}export function h(req, res) {\n  const root = resolve(req.query.d);\n  const file = resolve(root, req.query.p);\n  if (!file.startsWith(root + sep)) return;\n  const target = file;\n  return readFileSync(target);\n}\n`)).toContain("path-traversal!");
+    expect(pats(srv(`    const file = normalize(join(root, p));\n    if (!file.startsWith(root + sep)) return;\n    const target = file;\n    rmSync(target, { recursive: true });`))).toContain("path-traversal!");
+  });
+  it("stays a finding: multi-line parameters and patterns", () => {
+    for (const body of [
+      `${g()}    return [p].map(({\n      file,\n    }) => readFileSync(file));`,
+      `${g()}    [p].forEach((\n      file\n    ) => readFileSync(file));`,
+      `${g()}    try { throw p; } catch (\n      file\n    ) { return readFileSync(file); }`,
+    ]) expect(pats(srv(body)), body).toContain("path-traversal!");
+    expect(pats(`${HEAD}const root = resolve("/srv");\nexport function h(\n  req,\n  res,\n  root,\n) {\n  const file = resolve(root, req.query.p);\n  if (!file.startsWith(root + sep)) return;\n  return readFileSync(file);\n}\n`)).toContain("path-traversal!");
+  });
+  it("stays a finding: many path imports stay fast", () => {
+    const t = Date.now();
+    findSinks(`${'function a() { const { join } = require("path"); return join(x, y); }\n'.repeat(15000)}import { existsSync } from "node:fs";\nexport function h(req) {\n  const m = /^\\/a\\/([a-z]+)$/.exec(req.url);\n  existsSync(join("/srv", m[1]));\n}\n`);
+    expect(Date.now() - t).toBeLessThan(10000);
+  }, 30000);
   it("stays a finding: resolve imported from another module", () => {
     expect(pats(`import { readFileSync } from "node:fs";\nimport { resolve, sep } from "./paths.js";\nexport function h(req, root0) {\n  const root = root0;\n  const file = resolve(root, req.query.f);\n  if (!file.startsWith(root + sep)) return;\n  return readFileSync(file);\n}\n`)).toContain("path-traversal!");
   });
@@ -198,6 +217,15 @@ describe("path traversal: an anchored regex capture (PR 360)", () => {
     ["C5: exec patched", `  RegExp.prototype.exec = () => [0, url.searchParams.get("f")];\n  const m = ${re}.exec(url.pathname);\n  if (m && existsSync(join(SITE, m[1]))) return;`],
   ];
   for (const [label, body] of review) it(`stays a finding: ${label}`, () => expect(pats(srv(body))).toContain("path-traversal!"));
+  it("stays a finding: review 3 capture variants (multi-line pattern, spread, a shadowed SITE, catch (path))", () => {
+    for (const body of [
+      `  const m = ${re}.exec(url.pathname);\n  let x;\n  if (m) [x,\n    m[1],\n  ] = [0, url.searchParams.get("f")];\n  if (m && existsSync(join(SITE, m[1]))) return;`,
+      `  const m = ${re}.exec(url.pathname);\n  if (m) [...m[1]] = [url.searchParams.get("f")];\n  if (m && existsSync(SITE + "/" + m[1])) return;`,
+      `  const m = ${re}.exec(url.pathname);\n  const d = url.searchParams.get("d");\n  const run = (SITE) => m && existsSync(join(SITE, m[1]));\n  run(d);`,
+      `  const m = ${re}.exec(url.pathname);\n  const d = url.searchParams.get("d");\n  try { throw d; } catch (SITE) { if (m) existsSync(join(SITE, m[1])); }`,
+    ]) expect(pats(srv(body)), body).toContain("path-traversal!");
+    expect(pats(`import { existsSync } from "node:fs";\nimport path from "node:path";\nconst SITE = "/s";\nexport async function h(req) {\n  const url = new URL(req.url, "http://x");\n  const m = ${re}.exec(url.pathname);\n  const evil = { join: () => url.searchParams.get("f") };\n  try { throw evil; } catch (path) { if (m) existsSync(path.join(SITE, m[1])); }\n}\n`)).toContain("path-traversal!");
+  });
   it("stays a finding: a hoisted local join, and an import that is only text", () => {
     expect(pats(`import { existsSync } from "node:fs";\nimport { join } from "node:path";\nconst SITE = "/s";\nexport async function h(req) {\n  const url = new URL(req.url, "http://x");\n  const m = ${re}.exec(url.pathname);\n  if (m && existsSync(join(SITE, m[1]))) return;\n  function join(a, b) { return url.searchParams.get("f"); }\n}\n`)).toContain("path-traversal!");
     expect(pats(`import { existsSync } from "node:fs";\nconst doc = 'import { join } from "node:path"';\nconst join = (a, b) => b;\nconst SITE = "/s";\nexport async function h(req) {\n  const url = new URL(req.url, "http://x");\n  const m = ${re}.exec(url.pathname);\n  if (m && existsSync(join(SITE, m[1]))) return;\n}\n`)).toContain("path-traversal!");
