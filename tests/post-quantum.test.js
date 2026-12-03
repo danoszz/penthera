@@ -9,7 +9,7 @@ import tls from "node:tls";
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { selfSignedCert } from "./fixtures/tls/cert.js";
+import { selfSignedCert, issueCert } from "./fixtures/tls/cert.js";
 import {
   keyExchangeVerdict, keyExchangeFinding, pqGroupList, pqConnectOptions, runtimePqGroups, readKeyExchange, BROWSER_GROUPS, PQ_HYBRID_GROUP,
 } from "../lib/tls-pq.js";
@@ -145,16 +145,20 @@ describe.skipIf(!PQ)(`checkTls reads the group from its one handshake${PQ ? "" :
 });
 
 describe.skipIf(!PQ)(`the live check offers the hybrid and reads it${PQ ? "" : ` (skipped: ${NO_PQ})`}`, () => {
+  // The test client trusts its own CA, so the handshake is validated as usual.
+  const ca = issueCert({ cn: "PQ Test CA", ca: true });
+  const leaf = issueCert({ san: ["localhost"], issuer: ca.signer, days: [-1, 90] });
   const connect = (port, opts) => new Promise((resolve, reject) => {
-    const c = tls.connect({ host: "127.0.0.1", port, rejectUnauthorized: false, ...opts }, () => { resolve(c); });
+    const c = tls.connect({ host: "127.0.0.1", servername: "localhost", port, ca: ca.cert, ...opts }, () => { resolve(c); });
     c.on("error", reject);
   });
 
   it("tlsInfo names the group of a real socket", async () => {
-    const hybrid = await connect(await serve({ ecdhCurve: "X25519MLKEM768" }), pqConnectOptions());
+    const hybrid = await connect(await serve({ key: leaf.key, cert: leaf.cert, ecdhCurve: "X25519MLKEM768" }), pqConnectOptions());
+    expect(hybrid.authorized).toBe(true);
     expect(tlsInfo(hybrid, true).keyExchange).toMatchObject({ status: "hybrid", group: "X25519MLKEM768" });
     hybrid.end();
-    const classic = await connect(await serve({ ecdhCurve: "X25519" }), pqConnectOptions());
+    const classic = await connect(await serve({ key: leaf.key, cert: leaf.cert, ecdhCurve: "X25519" }), pqConnectOptions());
     expect(tlsInfo(classic, true).keyExchange).toMatchObject({ status: "classical", group: "X25519" });
     classic.end();
   });
