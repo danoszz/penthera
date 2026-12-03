@@ -225,6 +225,9 @@ describe("the crypto inventory", () => {
     expect(rules(`throw new Error("createECDH( failed")`, "a.ts")).toEqual([]);
     expect(rules(`const msg = "modulusLength: 1024 is too short"`, "a.ts")).toEqual([]);
     expect(rules(`x.verify('sha1-token')`, "a.ts")).toEqual([]);
+    // Code inside a template's \${...} is code.
+    expect(rules("log(`sig: ${crypto.createSign('sha1').sign(k, 'hex')}`)", "a.ts")).toEqual([RULES.weakSig]);
+    expect(rules("const s = `${crypto.createECDH('p')}`", "a.ts")).toEqual([RULES.kex]);
   });
 
   it("keeps strings whole when it blanks Go and Python comments", () => {
@@ -236,6 +239,7 @@ describe("the crypto inventory", () => {
     expect(rules(`k = rsa.generate_private_key(public_exponent=int(65537), key_size=1024)`, "a.py")).toEqual([RULES.shortKey]);
     expect(rules(`k = rsa.generate_private_key(public_exponent=65537, key_size=4096)\ncache(key_size=16)`, "a.py")).toEqual([]);
     expect(rules(`# k = rsa.generate_private_key(65537, 1024)\ns = """\n# not a comment\n"""`, "a.py")).toEqual([]);
+    expect(rules(`k = rsa.generate_private_key(public_exponent=65537, backend=b(")"), key_size=1024)`, "a.py")).toEqual([RULES.shortKey]);
   });
 
   it("flags SHA-1 and MD5 in signatures, not in HMAC or plain hashes", () => {
@@ -295,6 +299,7 @@ describe("the crypto inventory", () => {
     expect(rules(`Groups = admins,staff`, "app.conf")).toEqual([]);
     expect(rules(`ssl_ecdh_curve X25519:prime256v1;`, "default.conf.template")).toEqual([RULES.tlsGroups]);
     expect(rules(`add_header X-Color "#fff"; ssl_ecdh_curve prime256v1;`, "nginx.conf")).toEqual([RULES.tlsGroups]);
+    expect(rules(`set $x "a #"; ssl_ecdh_curve X25519:prime256v1;`, "nginx.conf")).toEqual([RULES.tlsGroups]);
     expect(rules(`c := &tls.Config{CurvePreferences: []tls.CurveID{tls.X25519, tls.CurveP256}}`, "a.go")).toEqual([RULES.tlsGroups]);
     expect(rules(`c := &tls.Config{CurvePreferences: []tls.CurveID{tls.X25519MLKEM768, tls.X25519}}`, "a.go")).toEqual([]);
     // Unclosed list: kept.
@@ -315,7 +320,8 @@ describe("the crypto inventory", () => {
     // The value regexes start with a non-space, so long runs of spaces cost one pass.
     const nginx = (n) => `ssl_ecdh_curve${" ".repeat(1000)}`.repeat(Math.ceil(n / 50));
     const goKey = (n) => `rsa.GenerateKey(${" ".repeat(1000)}`.repeat(Math.ceil(n / 50));
-    for (const [make, name] of [[js, "a.ts"], [go, "a.go"], [nginx, "nginx.conf"], [goKey, "a.go"]]) {
+    const py = (n) => "rsa.generate_private_key(".repeat(Math.ceil(n / 2)) + "(".repeat(n);
+    for (const [make, name] of [[js, "a.ts"], [go, "a.go"], [nginx, "nginx.conf"], [goKey, "a.go"], [py, "a.py"]]) {
       time(make(2000), name);
       const small = Math.max(1, time(make(20_000), name));
       const big = time(make(160_000), name);

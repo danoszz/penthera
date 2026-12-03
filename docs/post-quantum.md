@@ -120,8 +120,11 @@ signatures.
   certificate authority issues them yet.
 - **Values from variables are not followed.** `modulusLength: BITS`,
   `createSign(algorithm)` or `ecdhCurve: process.env.GROUPS` are not read.
-  Words inside strings and comments do not count. Python signatures, Java,
-  Rust, PHP and Ruby are not read. Tests, fixtures and dependencies are skipped.
+  Comments do not count. In JavaScript and TypeScript, words inside strings do
+  not count either; in Go and Python they can. In JSX, an apostrophe in text
+  (`<p>Don't</p>`) hides the code after it on that line. Python signatures,
+  Java, Rust, PHP and Ruby are not read. Tests, fixtures and dependencies are
+  skipped.
 - **Your own code only.** A library that does key exchange inside
   `node_modules` is not listed. TLS from your host and your HTTP client is
   covered by the live check, not by this inventory.
