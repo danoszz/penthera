@@ -37,16 +37,20 @@ The standards are final:
 - **NIST [IR 8547](https://csrc.nist.gov/pubs/ir/8547/final)** (October 2026)
   deprecates quantum-vulnerable public-key crypto after 2030 and disallows it
   after 2035.
-- **NSA's [CNSA 2.0](https://media.defense.gov/2025/May/30/2003728741/-1/-1/0/CSA_CNSA_2.0_ALGORITHMS.PDF)**
-  asks web browsers, servers and cloud services that serve US national security
-  systems to support and prefer it by 2025 and use it exclusively by 2033. Its
-  [2 December 2026 advisory](https://media.defense.gov/2026/Dec/01/2004039413/-1/-1/0/CSA_Immediate_Actions_Push_Toward_PQC.PDF)
-  starts with a crypto inventory and moving TLS services to TLS 1.3.
+On 2 December 2026, NSA's press release
+["NSA Advises Immediate Transition to Post-Quantum Cryptography to Protect National Security Systems"](https://www.nsa.gov/Press-Room/Press-Releases-Statements/Press-Release-View/Article/4662430/nsa-advises-immediate-transition-to-post-quantum-cryptography-to-protect-nation/)
+told the owners, operators and vendors of US national security systems to
+speed up their move to post-quantum crypto now. It notes that adversaries
+already collect encrypted data to decrypt later. Its first step is an
+inventory of your cryptographic dependencies, then a risk assessment, then
+triage. It asks those systems to prioritize NSA's CNSA 2.0 algorithms.
 
-CNSA 2.0 names ML-KEM-1024 for national security systems. The public web uses
-the hybrid with ML-KEM-768. A site that negotiates X25519MLKEM768 is
-post-quantum ready for its visitors' traffic. It is not CNSA 2.0 compliant, and
-Penthera does not claim it is.
+That release is written for national security systems, not for a small SaaS
+or shop. Penthera applies its first step, the inventory, to your app: the key
+exchange your site picks and the public-key crypto in your code. Penthera does
+not check CNSA 2.0 compliance. A site that negotiates X25519MLKEM768 is
+post-quantum ready for its visitors' traffic; that is not a claim of CNSA 2.0
+compliance.
 
 ## Your live site
 
