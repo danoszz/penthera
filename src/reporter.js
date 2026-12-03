@@ -104,6 +104,11 @@ export function printReport(raw, opts = {}) {
     w(`  Subject    ${t.subject}`);
     w(`  Expires    ${t.validTo?.slice(0, 10) || "unknown"} ${t.daysUntilExpiry != null ? c.dim(`(${t.daysUntilExpiry}d)`) : ""}`);
     w(`  Valid      ${t.valid ? c.green("yes") : c.red("no" + (t.error ? `, ${t.error}` : ""))}`);
+    if (t.keyExchange) {
+      const k = t.keyExchange;
+      const label = k.status === "hybrid" ? c.green(`${k.group} (post-quantum hybrid)`) : k.status === "classical" ? `${k.group || "classical"} ${c.dim("(not quantum-ready yet)")}` : c.dim(`not checked: ${k.reason}`);
+      w(`  Key exch.  ${label}`);
+    }
     w("");
   }
 

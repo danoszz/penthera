@@ -11,7 +11,7 @@
  * A failed check with severity critical caps the score at 40, high at 69.
  *
  * Weights for a site that passes everything (sum, so a clean site scores 100):
- *   transport 42 (https 22, hsts 12, tls 4, cert 4)
+ *   transport 42 (https 22, hsts 12, tls 4, cert 4; pq 0, a note)
  *   headers   36 (csp 14, framing 8, nosniff 8, referrer 4, permissions 2) + csp-scripts 4, cors 4 when present
  *             csp passes only on a policy that controls scripts, and csp-scripts reads only such a policy
  *   disclosure 6, cookies 8 when cookies are set
@@ -19,6 +19,7 @@
  *             source-maps 2 (only when there is something to judge)
  *   email     dmarc 4, spf 3, caa 2;  contact: security-txt 3
  */
+import { PQ_FIX } from "../../lib/tls-pq.js";
 import { auditSecurityHeaders, CSP_NO_SCRIPTS, cspControlsScripts, cspLimitsFraming, cspScriptSources } from "../../lib/blackbox/headers.js";
 
 // 2: a CSP passes only when it controls scripts, so no wildcard. Scores from version 1 aren't comparable on `csp`.
@@ -120,6 +121,19 @@ export function grade(res, { now = Date.now(), extra = [], scope } = {}) {
       fix: "Renew the certificate now and turn on automatic renewal.",
       verify: `echo | openssl s_client -connect ${new URL(url).host}:443 2>/dev/null | openssl x509 -noout -enddate`,
     });
+    // Post-quantum key exchange: a note (weight 0), read from the same handshake.
+    // Left out when this runtime could not tell (lib/tls-pq.js): not checked is not "not ready".
+    const kx = res.tls?.keyExchange;
+    if (kx && (kx.status === "hybrid" || kx.status === "classical")) {
+      const hybrid = kx.status === "hybrid";
+      add({
+        id: "pq", weight: 0, category: "transport", passed: hybrid, severity: "low",
+        title: hybrid ? `Post-quantum key exchange (${kx.group})` : "Not quantum-ready yet: classical key exchange",
+        evidence: `${kx.protocol}, ${kx.reason}`,
+        fix: hybrid ? "" : PQ_FIX,
+        verify: `openssl s_client -connect ${new URL(url).host}:443 -groups X25519MLKEM768 </dev/null  (OpenSSL 3.5 or later)`,
+      });
+    }
     const hsts = get(headers, "strict-transport-security");
     const maxAge = Number(/max-age=(\d+)/i.exec(hsts)?.[1] || 0);
     add({
