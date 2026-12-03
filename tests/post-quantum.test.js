@@ -52,6 +52,8 @@ describe("reading the key-exchange group", () => {
       expect(v(p, { type: "ECDH", name: "X25519" }, false).status, p).toBe("classical");
     }
     expect(v("TLSv1.2", {}, false).reason).toMatch(/needs TLS 1\.3/);
+    // A client held to TLS 1.2 (node --tls-max-v1.2) learns nothing from a TLS 1.2 answer.
+    expect(keyExchangeVerdict({ protocol: "TLSv1.2", keyInfo: { type: "ECDH", name: "X25519" }, offeredPq: true, offeredTls13: false }).status).toBe("not-checked");
   });
 
   it("says not checked, never ready or not ready, when it cannot tell", () => {
@@ -81,8 +83,10 @@ describe("reading the key-exchange group", () => {
     expect(pqGroupList(refuse)).toBeNull();
     expect(pqConnectOptions(null)).toEqual({});
     // Only the plain list is understood: use it.
-    let n = 0;
-    expect(pqGroupList(() => { if (n++ === 0) throw new Error("no * syntax"); })).toBe(BROWSER_GROUPS.replace(/\*/g, ""));
+    const only = (ok) => ({ ecdhCurve }) => { if (ecdhCurve !== ok) throw new Error("Failed to set ECDH curve"); };
+    expect(pqGroupList(only(BROWSER_GROUPS.replace(/\*/g, "")))).toBe(BROWSER_GROUPS.replace(/\*/g, ""));
+    // A runtime that accepts any name at all cannot be trusted to have offered the hybrid.
+    expect(pqGroupList(() => {})).toBeNull();
   });
 
   it("matches what this runtime can do (Node 22.20+, 24.5+, 26 have OpenSSL 3.5)", () => {
@@ -207,6 +211,33 @@ describe("the crypto inventory", () => {
     expect(rules(`lru_cache(key_size=16)`, "a.py")).toEqual([]);
   });
 
+  it("reads the call shapes people write, and ignores the words inside strings", () => {
+    for (const code of [
+      `crypto["createECDH"]("prime256v1")`,
+      `crypto.createECDH ("prime256v1")`,
+      `crypto.createECDH?.("prime256v1")`,
+      `crypto.publicEncrypt (pub, buf)`,
+      `const { createECDH } = require("crypto"); createECDH("p")`,
+    ]) expect(rules(code, "a.ts"), code).toContain(RULES.kex);
+    expect(rules(`crypto["createSign"]("sha1")`, "a.ts")).toEqual([RULES.weakSig]);
+    expect(rules(`const o = {"modulusLength": 1024}`, "a.ts")).toEqual([RULES.shortKey]);
+    expect(rules(`tls.createServer({"ecdhCurve": "X25519"})`, "a.ts")).toEqual([RULES.tlsGroups]);
+    expect(rules(`throw new Error("createECDH( failed")`, "a.ts")).toEqual([]);
+    expect(rules(`const msg = "modulusLength: 1024 is too short"`, "a.ts")).toEqual([]);
+    expect(rules(`x.verify('sha1-token')`, "a.ts")).toEqual([]);
+  });
+
+  it("keeps strings whole when it blanks Go and Python comments", () => {
+    expect(rules(`u := "https://x"; k, _ := rsa.GenerateKey(r, 1024)`, "a.go")).toEqual([RULES.shortKey]);
+    expect(rules("k, _ := rsa.GenerateKey(\n\trand.Reader,\n\t1024,\n)", "a.go")).toEqual([RULES.shortKey]);
+    expect(rules(`// rsa.GenerateKey(r, 1024)\n/* rsa.GenerateKey(r, 512) */`, "a.go")).toEqual([]);
+    expect(rules(`c = "#fff"; k = rsa.generate_private_key(public_exponent=65537, key_size=1024)`, "a.py")).toEqual([RULES.shortKey]);
+    expect(rules(`k = rsa.generate_private_key(65537, 1024)`, "a.py")).toEqual([RULES.shortKey]);
+    expect(rules(`k = rsa.generate_private_key(public_exponent=int(65537), key_size=1024)`, "a.py")).toEqual([RULES.shortKey]);
+    expect(rules(`k = rsa.generate_private_key(public_exponent=65537, key_size=4096)\ncache(key_size=16)`, "a.py")).toEqual([]);
+    expect(rules(`# k = rsa.generate_private_key(65537, 1024)\ns = """\n# not a comment\n"""`, "a.py")).toEqual([]);
+  });
+
   it("flags SHA-1 and MD5 in signatures, not in HMAC or plain hashes", () => {
     expect(rules(`crypto.createSign("RSA-SHA1")`, "a.ts")).toEqual([RULES.weakSig]);
     expect(rules(`createVerify('sha1')`, "a.ts")).toEqual([RULES.weakSig]);
@@ -260,6 +291,10 @@ describe("the crypto inventory", () => {
     expect(rules(`ssl-default-bind-curves X25519:P-256`, "haproxy.cfg")).toEqual([RULES.tlsGroups]);
     expect(rules(`tls {\n  curves x25519 secp256r1\n}`, "Caddyfile")).toEqual([RULES.tlsGroups]);
     expect(rules(`[system_default_sect]\nGroups = X25519:P-256`, "openssl.cnf")).toEqual([RULES.tlsGroups]);
+    expect(rules(`groups = x25519:secp256r1`, "openssl.cnf")).toEqual([RULES.tlsGroups]);
+    expect(rules(`Groups = admins,staff`, "app.conf")).toEqual([]);
+    expect(rules(`ssl_ecdh_curve X25519:prime256v1;`, "default.conf.template")).toEqual([RULES.tlsGroups]);
+    expect(rules(`add_header X-Color "#fff"; ssl_ecdh_curve prime256v1;`, "nginx.conf")).toEqual([RULES.tlsGroups]);
     expect(rules(`c := &tls.Config{CurvePreferences: []tls.CurveID{tls.X25519, tls.CurveP256}}`, "a.go")).toEqual([RULES.tlsGroups]);
     expect(rules(`c := &tls.Config{CurvePreferences: []tls.CurveID{tls.X25519MLKEM768, tls.X25519}}`, "a.go")).toEqual([]);
     // Unclosed list: kept.
@@ -277,7 +312,10 @@ describe("the crypto inventory", () => {
     const time = (text, name) => { const t = Date.now(); cryptoSightings(text, name); return Date.now() - t; };
     const js = (n) => `{ name: "HMAC", hash: "SHA-1" }, `.repeat(n);
     const go = (n) => "CurvePreferences: []tls.CurveID{ ".repeat(n);
-    for (const [make, name] of [[js, "a.ts"], [go, "a.go"]]) {
+    // The value regexes start with a non-space, so long runs of spaces cost one pass.
+    const nginx = (n) => `ssl_ecdh_curve${" ".repeat(1000)}`.repeat(Math.ceil(n / 50));
+    const goKey = (n) => `rsa.GenerateKey(${" ".repeat(1000)}`.repeat(Math.ceil(n / 50));
+    for (const [make, name] of [[js, "a.ts"], [go, "a.go"], [nginx, "nginx.conf"], [goKey, "a.go"]]) {
       time(make(2000), name);
       const small = Math.max(1, time(make(20_000), name));
       const big = time(make(160_000), name);
@@ -294,6 +332,7 @@ describe("the crypto inventory", () => {
     put("tests/keys.test.ts", `crypto.generateKeyPairSync("rsa", { modulusLength: 512 });`);
     put("src/keys.test.ts", `crypto.generateKeyPairSync("rsa", { modulusLength: 512 });`);
     put("node_modules/x/index.js", `crypto.createECDH("prime256v1")`);
+    try { symlinkSync("nginx.conf", join(root, "deploy/linked.conf")); } catch { /* no symlinks here */ }
     put("src/big.js", "x".repeat(4 * 1024 * 1024 + 1));
     try { symlinkSync("/etc/hosts", join(root, "src/out.js")); } catch { /* no symlinks here */ }
 

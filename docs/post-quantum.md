@@ -74,7 +74,8 @@ openssl s_client -connect your-site.example:443 -groups X25519MLKEM768 </dev/nul
 ```
 
 The live check on penthera.org shows the same result as a note. It does not
-change the score.
+change the score. The supplier check reports it too, and it does not change a
+supplier's score either.
 
 ## Your code
 
@@ -89,7 +90,10 @@ change the score.
 
 Severity stays low for the quantum risk, because nothing is broken today. It is
 medium only where the crypto is weak now. No rule here is high or critical, so
-none of them changes the exit code: exit 1 needs a critical or high finding.
+no finding of these four sets exit 1. A file the inventory cannot read is named
+and the scan ends incomplete (exit 2), as with every other repo check: a file
+over the size cap (4 MiB for JavaScript, 16 MiB for the rest), or a link that
+points out of the project, such as `openssl.cnf` linked to `/etc/ssl`.
 
 It reads JavaScript and TypeScript, Go and Python, and server config for
 nginx, Apache, Caddy, HAProxy and OpenSSL. In Go and Python it reads key sizes,
@@ -104,16 +108,20 @@ signatures.
 - **Old Node.js says "not checked".** Reading the group needs OpenSSL 3.5:
   Node.js 22.20 or later, 24.5 or later, or 26. On an older runtime Penthera
   cannot offer the hybrid, so a classical answer says nothing about your server.
-  TLS 1.2 is still reported, because it has no post-quantum key exchange at all.
+  TLS 1.2 is still reported, because it has no post-quantum key exchange at all,
+  unless Node.js itself was held to TLS 1.2 (`--tls-max-v1.2`). A runtime that
+  accepts any group name, so Penthera cannot tell what it offered, also says
+  "not checked".
 - **Node.js does not name the hybrid.** It describes classical groups by name
   and leaves a post-quantum group blank. Penthera offers exactly one
   post-quantum group, so a blank answer under TLS 1.3 can only be
   X25519MLKEM768. A future Node.js that names the group is read by its name.
 - **The certificate is not checked for post-quantum signatures.** No public
   certificate authority issues them yet.
-- **Values from variables are not followed.** `modulusLength: BITS` or
-  `ecdhCurve: process.env.GROUPS` are not read. Python signatures, Java, Rust,
-  PHP and Ruby are not read. Tests, fixtures and dependencies are skipped.
+- **Values from variables are not followed.** `modulusLength: BITS`,
+  `createSign(algorithm)` or `ecdhCurve: process.env.GROUPS` are not read.
+  Words inside strings and comments do not count. Python signatures, Java,
+  Rust, PHP and Ruby are not read. Tests, fixtures and dependencies are skipped.
 - **Your own code only.** A library that does key exchange inside
   `node_modules` is not listed. TLS from your host and your HTTP client is
   covered by the live check, not by this inventory.
