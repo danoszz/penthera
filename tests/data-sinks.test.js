@@ -117,6 +117,39 @@ describe("method names that are Object's own", () => {
   });
 });
 
+describe("path traversal: an anchored regex capture (PR 360)", () => {
+  const HEAD = `import { existsSync } from "node:fs";\nimport { join } from "node:path";\nconst SITE = "/srv/site";\n`;
+  const srv = (body) => `${HEAD}export async function handle(req, res) {\n  const url = new URL(req.url, "http://localhost");\n${body}\n}\n`;
+  it("a capture from /^…([a-z-]+)$/ joined to a fixed folder is a note", () => {
+    expect(pats(srv(`  const api = /^\\/api\\/([a-z-]+)$/.exec(url.pathname);\n  if (api && existsSync(join(SITE, "..", "api", \`\${api[1]}.mjs\`))) return api[1];`))).toEqual(["path-traversal-narrowed"]);
+    expect(pats(srv(`  const m = url.pathname.match(/^\\/files\\/([a-z0-9_]+)$/);\n  if (!m) return;\n  existsSync(join(SITE, m[1]));`))).toEqual(["path-traversal-narrowed"]);
+  });
+  const stays = [
+    ["an unanchored regex", `  const api = /\\/api\\/([a-z-]+)/.exec(url.pathname);\n  if (api && existsSync(join(SITE, \`\${api[1]}.mjs\`))) return;`],
+    ["a regex anchored at one end", `  const api = /^\\/api\\/([a-z-]+)/.exec(url.pathname);\n  if (api && existsSync(join(SITE, \`\${api[1]}.mjs\`))) return;`],
+    ["a regex flag", `  const api = /^\\/api\\/([a-z-]+)$/i.exec(url.pathname);\n  if (api && existsSync(join(SITE, \`\${api[1]}.mjs\`))) return;`],
+    ["a class with a dot", `  const api = /^\\/api\\/([a-z.-]+)$/.exec(url.pathname);\n  if (api && existsSync(join(SITE, \`\${api[1]}.mjs\`))) return;`],
+    ["\\w and a dot", `  const api = /^\\/api\\/([\\w.]+)$/.exec(url.pathname);\n  if (api && existsSync(join(SITE, \`\${api[1]}.mjs\`))) return;`],
+    ["[^/]+, which allows ..", `  const api = /^\\/api\\/([^/]+)$/.exec(url.pathname);\n  if (api && existsSync(join(SITE, \`\${api[1]}.mjs\`))) return;`],
+    ["a class with %", `  const api = /^\\/api\\/([a-z%]+)$/.exec(url.pathname);\n  if (api && existsSync(join(SITE, \`\${api[1]}.mjs\`))) return;`],
+    ["a class that may be empty", `  const api = /^\\/api\\/([a-z-]*)$/.exec(url.pathname);\n  if (api && existsSync(join(SITE, api[1]))) return;`],
+    ["the whole match, m[0]", `  const api = /^([a-z-]+)$/.exec(url.pathname);\n  if (api && existsSync(join(SITE, api[0]))) return;`],
+    ["a group that is not the class alone", `  const api = /^\\/api\\/(x[a-z-]+|..)$/.exec(url.pathname);\n  if (api && existsSync(join(SITE, api[1]))) return;`],
+    ["the capture written before use", `  const api = /^\\/api\\/([a-z-]+)$/.exec(url.pathname);\n  if (api) api[1] = url.searchParams.get("f");\n  if (api && existsSync(join(SITE, api[1]))) return;`],
+    ["the match array passed to a function", `  const api = /^\\/api\\/([a-z-]+)$/.exec(url.pathname);\n  tweak(api);\n  if (api && existsSync(join(SITE, api[1]))) return;`],
+    ["the match array aliased", `  const api = /^\\/api\\/([a-z-]+)$/.exec(url.pathname);\n  const b = api;\n  b[1] = url.searchParams.get("f");\n  if (api && existsSync(join(SITE, api[1]))) return;`],
+    ["a let match", `  let api = /^\\/api\\/([a-z-]+)$/.exec(url.pathname);\n  api = [0, url.searchParams.get("f")];\n  if (api && existsSync(join(SITE, api[1]))) return;`],
+    ["decodeURIComponent after the capture", `  const api = /^\\/api\\/([a-z-]+)$/.exec(url.pathname);\n  if (api && existsSync(join(SITE, decodeURIComponent(api[1])))) return;`],
+    ["a method on the capture", `  const api = /^\\/api\\/([a-z-]+)$/.exec(url.pathname);\n  if (api && existsSync(join(SITE, api[1].replace("-", "/")))) return;`],
+    ["joined with request data too", `  const api = /^\\/api\\/([a-z-]+)$/.exec(url.pathname);\n  if (api && existsSync(join(SITE, api[1], url.searchParams.get("f")))) return;`],
+    ["a join that is not node:path's", `  const join2 = (a, b) => b;\n  const api = /^\\/api\\/([a-z-]+)$/.exec(url.pathname);\n  if (api && existsSync(join2(SITE, api[1]))) return;`],
+  ];
+  for (const [label, body] of stays) it(`stays a finding: ${label}`, () => expect(pats(srv(body))).toContain("path-traversal!"));
+  it("stays a finding: a local join shadows node:path's", () => {
+    expect(pats(`import { existsSync } from "node:fs";\nconst join = (a, b) => b;\nconst SITE = "/srv";\nexport async function h(req) {\n  const url = new URL(req.url, "http://x");\n  const api = /^\\/api\\/([a-z-]+)$/.exec(url.pathname);\n  if (api && existsSync(join(SITE, api[1]))) return;\n}\n`)).toContain("path-traversal!");
+  });
+});
+
 describe("path traversal", () => {
   it("request data in a path", () => {
     expect(pats(fn(`  fs.readFileSync("/var/data/" + req.query.f, "utf8");`, FS))).toEqual(["path-traversal!"]);

@@ -1,0 +1,8 @@
+section: Detection
+
+- **A path built from an anchored regex capture is a note.** `const m = /^\/api\/([a-z-]+)$/.exec(x)`
+  then `existsSync(join(SITE, "api", `${m[1]}.mjs`))` no longer reports path traversal: the group's
+  class can't hold `.`, `/`, `\` or `%`. An unanchored regex, a flag, `[^/]+`, a write to `m[1]` or
+  `decodeURIComponent(m[1])` keeps the finding.
+- **Names from the scanned file are fully escaped** before they go into a pattern in the narrowing
+  checks, so a name with a regex metacharacter can't change what the check matches.

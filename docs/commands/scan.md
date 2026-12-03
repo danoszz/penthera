@@ -454,7 +454,12 @@ in a path handed to `fs` (`readFile`, `writeFile`, `unlink`, `createReadStream` 
 also `fs/promises` and `fs-extra`) or to `res.sendFile` and `res.download`. Narrowing works here
 too: an allowlist in a const `new Set([...])` that only `.has()` reads, `path.resolve("/base", x)`
 followed by `if (!p.startsWith("/base/")) return` (not `path.join`, which can end in the folder
-itself), and a non-empty character class with no dot or slash in a path. For SQL only fixed
+itself), a non-empty character class with no dot or slash in a path, and a capture from an
+anchored regex with no flags (`const m = /^\/api\/([a-z-]+)$/.exec(url.pathname)`) whose group is
+one non-empty class with no `.`, `/`, `\` or `%`, used as `m[1]` in a path. There `m[1]` may be
+joined to folders that hold no request data (`join(SITE, "api", \`${m[1]}.mjs\`)`), but only as
+a whole operand: `decodeURIComponent(m[1])`, `m[1].replace(…)` or a write to `m[1]` keeps the
+finding. For SQL only fixed
 values and numbers narrow: a character class inside quotes and escape helpers such as pg's
 `escapeLiteral` do not, since quoting rules differ by driver. Not followed: query builders' own `where(` text, `db?.query(`,
 inline `require("fs").readFile(`, SSRF and open redirects (no rule yet).

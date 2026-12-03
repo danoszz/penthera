@@ -11,7 +11,7 @@ import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { findSinks, scanCodeSinks, taintedNames, stripComments } from "../lib/whitebox/code-sinks.js";
-import { regexKind } from "../lib/whitebox/narrowing.js";
+import { regexKind, escapeRegExp } from "../lib/whitebox/narrowing.js";
 
 // Split so Penthera's own scans do not read these strings as sinks.
 const EVAL = ["ev", "al"].join("");
@@ -132,6 +132,23 @@ describe("narrowing: fake narrowing stays a finding", () => {
   for (const [label, body] of evalFakes) {
     it(label, () => expect(patterns(fn(body))).toContain("eval"));
   }
+});
+
+describe("escapeRegExp (PR 360, CodeQL)", () => {
+  it("escapes the backslash and every metacharacter", () => {
+    const raw = "a\\b$c.d*e+f?g(h)i[j]k{l}m|n^o/p-q";
+    const re = new RegExp(`^${escapeRegExp(raw)}$`);
+    expect(re.test(raw)).toBe(true);
+    expect(re.test("a\\bXc.d*e+f?g(h)i[j]k{l}m|n^o/p-q")).toBe(false);
+    expect(new RegExp(escapeRegExp("\\")).test("x\\y")).toBe(true);
+  });
+  it("names with $ still narrow, and only themselves", () => {
+    expect(patterns(fn(`  const $in = req.query.c || "";\n  if (!["ls"].includes($in)) { return; }\n  const $b = $in;\n  cp.${EXEC}("echo " + $b);`))).toEqual(["command-injection-narrowed"]);
+    // `$` is a literal in the veto's patterns, not "end of line": a second declaration of `b$`
+    // in a nested block is still seen, and the finding stays.
+    expect(patterns(fn(`  const a$ = req.query.c || "";\n  if (!["ls"].includes(a$)) { return; }\n  const b$ = a$;\n  cp.${EXEC}("echo " + b$);`))).toEqual(["command-injection-narrowed"]);
+    expect(patterns(fn(`  const a$ = req.query.c || "";\n  if (!["ls"].includes(a$)) { return; }\n  const b$ = a$;\n  { const b$ = req.query.d; }\n  cp.${EXEC}("echo " + b$);`))).toEqual(["command-injection"]);
+  });
 });
 
 describe("narrowing: guard regexes", () => {
