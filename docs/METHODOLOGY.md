@@ -341,14 +341,17 @@ usually a local `.env`, is still reported, but at `low` and marked
 `localOnly`, because it is never committed. A committed key keeps its rule's
 severity.
 
-Code-execution sinks are looked for in every server code file, not only in
-recognized route handlers: `eval` and `new Function` with a non-constant
+Code-execution sinks are looked for in every server code file (JavaScript,
+TypeScript and, since 2.6, Python), not only in recognized route handlers: `eval` and `new Function` with a non-constant
 argument, `node:vm` calls, and `child_process` `exec`/`execSync`. A taint-lite
 pass marks request data (`req.body`, `req.query`, `req.params`, headers,
 cookies, uploaded files, and those fields destructured from the request) and
 every variable assigned from an expression that uses it, within one file. It
-has no call graph, scopes or sanitizers, so `likely` means "derived from the
-request", not "exploitable". A sink whose arguments carry request data is
+has no call graph and no general sanitizer model, so `likely` means "derived
+from the request", not "exploitable". A few narrowing patterns (an exact-match
+allowlist, an anchored word list, a choice between literals, a number) lower a
+sink to an `info` note when two separate checks agree; see
+[scan](commands/scan.md#coverage-what-a-repo-scan-read). A sink whose arguments carry request data is
 `likely`; an `eval` of a value Penthera cannot trace is `potential`. A `vm`
 call or a shell command without request data is not reported, since build
 scripts and CLIs build commands from their own constants all the time. Tests,
