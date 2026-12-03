@@ -1,4 +1,5 @@
 section: Detection
+docs: none, explain_finding learns the four new crypto rule ids; the MCP tools and their inputs are unchanged (docs/post-quantum.md covers the rules)
 
 - **Post-quantum readiness, on your site and in your code.** The TLS check in
   `penthera <url>` and the penthera.org live check now offer what a current
