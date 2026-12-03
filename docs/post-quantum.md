@@ -34,9 +34,9 @@ The standards are final:
   ML-KEM-768 together, so the connection holds if either one holds.
   [RFC 10024](https://www.rfc-editor.org/rfc/rfc10024.html) (August 2026)
   defines it, codepoint 0x11EC.
-- **NIST [IR 8547](https://csrc.nist.gov/pubs/ir/8547/final)** (October 2026)
-  deprecates quantum-vulnerable public-key crypto after 2030 and disallows it
-  after 2035.
+- **NIST [IR 8547](https://csrc.nist.gov/pubs/ir/8547/final)**, "Transition
+  to Post-Quantum Cryptography Standards" (October 2026), is NIST's plan for
+  the move.
 On 2 December 2026, NSA's press release
 ["NSA Advises Immediate Transition to Post-Quantum Cryptography to Protect National Security Systems"](https://www.nsa.gov/Press-Room/Press-Releases-Statements/Press-Release-View/Article/4662430/nsa-advises-immediate-transition-to-post-quantum-cryptography-to-protect-nation/)
 told the owners, operators and vendors of US national security systems to
