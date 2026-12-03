@@ -454,10 +454,12 @@ in a path handed to `fs` (`readFile`, `writeFile`, `unlink`, `createReadStream` 
 also `fs/promises` and `fs-extra`) or to `res.sendFile` and `res.download`. Narrowing works here
 too: an allowlist in a const `new Set([...])` that only `.has()` reads, `path.resolve("/base", x)`
 followed by `if (!p.startsWith("/base/")) return` (not `path.join`, which can end in the folder
-itself), the same check with a base held in a `const` (`const f = resolve(root, x)` or
-`normalize(join(root, x))`, then `if (!f.startsWith(root + sep)) return`, or
-`if (f !== root && !f.startsWith(root + sep)) return`; that second form lets the folder itself
-through, so it doesn't narrow `rm`, `unlink`, writes or moves, nor `` `${f}.html` ``), a non-empty character class with no dot or slash in a path, and a capture from an
+itself), the same check with a base held in a `const` that is one node:path call
+(`const root = resolve(dir)`; then `const f = resolve(root, x)` or `normalize(join(root, x))`,
+then `if (!f.startsWith(root + sep)) return`, or `if (f !== root && !f.startsWith(root + sep)) return`),
+where `f` is then read whole (not `join(f, …)` or `f + …`). The second form lets the folder itself
+through, so it doesn't narrow `rm`, `unlink`, writes or moves, and neither does a value built with
+`join`, which can end in the folder with a trailing slash, a non-empty character class with no dot or slash in a path, and a capture from an
 anchored regex with no flags (`const m = /^\/api\/([a-z-]+)$/.exec(url.pathname)`) whose group is
 one non-empty class with no `.`, `/`, `\` or `%`, used as `m[1]` in a path. There `m[1]` may be
 joined to folders that hold no request data (`join(SITE, "api", \`${m[1]}.mjs\`)`), but only as

@@ -144,6 +144,29 @@ describe("path traversal: a folder check with a non-literal base (PR 360)", () =
     ["a local sep", `    const sep2 = "";\n    const file = resolve(root, "." + p);\n    if (!file.startsWith(root + sep2)) return;\n    return readFileSync(file);`],
   ];
   for (const [label, body] of stays) it(`stays a finding: ${label}`, () => expect(pats(srv(body))).toContain("path-traversal!"));
+  // Blind review 2 of PR 360: each must stay a finding.
+  const g = (decl = `resolve(root, "." + p)`) => `    const file = ${decl};\n    if (!file.startsWith(root + sep)) return;\n`;
+  const review2 = [
+    ["1: an arrow parameter shadows the checked name", `${g()}    [p].forEach((file) => rmSync(file, { recursive: true }));`],
+    ["1: a map callback shadows it", `${g()}    return [p].map(file => readFileSync(file));`],
+    ["1: a catch binding shadows it", `${g()}    try { throw p; } catch (file) { return readFileSync(file); }`],
+    ["2: normalize(join(root, \"/\")) is the folder itself, then rm", `    const file = normalize(join(root, p));\n    if (!file.startsWith(root + sep)) return;\n    rmSync(file, { recursive: true });`],
+    ["5: join(file, \"../..\")", `${g()}    return readFileSync(join(file, "../../etc/passwd"));`],
+    ["5: file + \"/../..\"", `${g()}    return readFileSync(file + "/../..");`],
+  ];
+  for (const [label, body] of review2) it(`stays a finding: ${label}`, () => expect(pats(srv(body))).toContain("path-traversal!"));
+  it("stays a finding: a base that is empty, from the environment, a parameter or a request helper", () => {
+    const fileFrom = (baseDecl, head = "") => `${HEAD}${head}export function h(req, res) {\n  ${baseDecl}\n  const p = decodeURIComponent(new URL(req.url, "http://x").pathname);\n  const file = resolve(base, "." + p);\n  if (!file.startsWith(base + sep)) return;\n  return readFileSync(file);\n}\n`;
+    for (const decl of [`const base = "";`, `const base = process.env.ROOT || "";`, `const base = pick(req);`, `const base = resolve(new URL(req.url, "http://x").searchParams.get("d"));`]) {
+      expect(pats(fileFrom(decl)), decl).toContain("path-traversal!");
+    }
+    expect(pats(`${HEAD}export function serve(dir) {\n  const base = resolve(dir);\n  return (req, base) => {\n    const p = decodeURIComponent(new URL(req.url, "http://x").pathname);\n    const file = resolve(base, "." + p);\n    if (!file.startsWith(base + sep)) return;\n    return readFileSync(file);\n  };\n}\n`)).toContain("path-traversal!");
+  });
+  it("stays a finding: a local resolve or sep, or a parameter named sep", () => {
+    const body = (pre) => `import { readFileSync } from "node:fs";\nimport { resolve, sep } from "node:path";\n${pre}export function h(req, root0) {\n  const root = resolve(root0);\n  const file = resolve(root, req.query.f);\n  if (!file.startsWith(root + sep)) return;\n  return readFileSync(file);\n}\n`;
+    expect(pats(body(`function f(sep) { return sep; }\n`))).toContain("path-traversal!");
+    expect(pats(body(`const g = (resolve) => resolve;\n`))).toContain("path-traversal!");
+  });
   it("stays a finding: resolve imported from another module", () => {
     expect(pats(`import { readFileSync } from "node:fs";\nimport { resolve, sep } from "./paths.js";\nexport function h(req, root0) {\n  const root = root0;\n  const file = resolve(root, req.query.f);\n  if (!file.startsWith(root + sep)) return;\n  return readFileSync(file);\n}\n`)).toContain("path-traversal!");
   });
@@ -154,7 +177,30 @@ describe("path traversal: an anchored regex capture (PR 360)", () => {
   const srv = (body) => `${HEAD}export async function handle(req, res) {\n  const url = new URL(req.url, "http://localhost");\n${body}\n}\n`;
   it("a capture from /^…([a-z-]+)$/ joined to a fixed folder is a note", () => {
     expect(pats(srv(`  const api = /^\\/api\\/([a-z-]+)$/.exec(url.pathname);\n  if (api && existsSync(join(SITE, "..", "api", \`\${api[1]}.mjs\`))) return api[1];`))).toEqual(["path-traversal-narrowed"]);
-    expect(pats(srv(`  const m = url.pathname.match(/^\\/files\\/([a-z0-9_]+)$/);\n  if (!m) return;\n  existsSync(join(SITE, m[1]));`))).toEqual(["path-traversal-narrowed"]);
+    expect(pats(srv(`  const m = /^\\/files\\/([a-z0-9_]+)$/.exec(url.pathname);\n  if (!m) return;\n  existsSync(join(SITE, m[1]));`))).toEqual(["path-traversal-narrowed"]);
+  });
+  // Blind review of PR 360 (C1 to C5): each must stay a finding.
+  const re = "/^\\/api\\/([a-z-]+)$/";
+  const review = [
+    ["C1: &&= on the capture", `  const m = ${re}.exec(url.pathname);\n  if (m) m[1] &&= url.searchParams.get("f");\n  if (m && existsSync(join(SITE, m[1]))) return;`],
+    ["C1: ??= on the capture", `  const m = /^\\/api\\/([a-z-]+)?$/.exec(url.pathname);\n  if (m) m[1] ??= url.searchParams.get("f");\n  if (m && existsSync(join(SITE, m[1]))) return;`],
+    ["C1: array destructuring", `  const m = ${re}.exec(url.pathname);\n  if (m) [m[1]] = [url.searchParams.get("f")];\n  if (m && existsSync(join(SITE, m[1]))) return;`],
+    ["C1: array destructuring, second place", `  const m = ${re}.exec(url.pathname);\n  let z;\n  if (m) [z, m[1]] = [1, url.searchParams.get("f")];\n  if (m && existsSync(join(SITE, m[1]))) return;`],
+    ["C1: object destructuring", `  const m = ${re}.exec(url.pathname);\n  if (m) ({ a: m[1] } = { a: url.searchParams.get("f") });\n  if (m && existsSync(join(SITE, m[1]))) return;`],
+    ["C1: for-of target", `  const m = ${re}.exec(url.pathname);\n  if (m) for (m[1] of [url.searchParams.get("f")]) {}\n  if (m && existsSync(join(SITE, m[1]))) return;`],
+    ["C2: request data by bracket", `  const m = ${re}.exec(url.pathname);\n  if (m && existsSync(join(req["query"].f, m[1]))) return;`],
+    ["C2: a let built from request data", `  const m = ${re}.exec(url.pathname);\n  let p = SITE;\n  p += url.searchParams.get("f");\n  if (m && existsSync(p + m[1])) return;`],
+    ["C3: replaceAll on the template", `  const m = ${re}.exec(url.pathname);\n  if (m && existsSync(join(SITE, \`\${m[1]}\`.replaceAll("_", ".")))) return;`],
+    ["C3: replaceAll on the join", `  const m = ${re}.exec(url.pathname);\n  if (m && existsSync(join(SITE, m[1]).replaceAll("-", "/"))) return;`],
+    ["C3: a template tag", `  const m = ${re}.exec(url.pathname);\n  if (m && existsSync(join(SITE, tag\`\${m[1]}\`))) return;`],
+    ["C4: optional-chain join", `  const m = ${re}.exec(url.pathname);\n  const o = { join: (a, b) => url.searchParams.get("f") };\n  if (m && existsSync(o?.join(SITE, m[1]))) return;`],
+    ["C5: o.match on any object", `  const o = { match: () => [0, url.searchParams.get("f")] };\n  const m = o.match(${re});\n  if (m && existsSync(join(SITE, m[1]))) return;`],
+    ["C5: exec patched", `  RegExp.prototype.exec = () => [0, url.searchParams.get("f")];\n  const m = ${re}.exec(url.pathname);\n  if (m && existsSync(join(SITE, m[1]))) return;`],
+  ];
+  for (const [label, body] of review) it(`stays a finding: ${label}`, () => expect(pats(srv(body))).toContain("path-traversal!"));
+  it("stays a finding: a hoisted local join, and an import that is only text", () => {
+    expect(pats(`import { existsSync } from "node:fs";\nimport { join } from "node:path";\nconst SITE = "/s";\nexport async function h(req) {\n  const url = new URL(req.url, "http://x");\n  const m = ${re}.exec(url.pathname);\n  if (m && existsSync(join(SITE, m[1]))) return;\n  function join(a, b) { return url.searchParams.get("f"); }\n}\n`)).toContain("path-traversal!");
+    expect(pats(`import { existsSync } from "node:fs";\nconst doc = 'import { join } from "node:path"';\nconst join = (a, b) => b;\nconst SITE = "/s";\nexport async function h(req) {\n  const url = new URL(req.url, "http://x");\n  const m = ${re}.exec(url.pathname);\n  if (m && existsSync(join(SITE, m[1]))) return;\n}\n`)).toContain("path-traversal!");
   });
   const stays = [
     ["an unanchored regex", `  const api = /\\/api\\/([a-z-]+)/.exec(url.pathname);\n  if (api && existsSync(join(SITE, \`\${api[1]}.mjs\`))) return;`],
