@@ -17,6 +17,7 @@ import { fallbackSites, probeCors } from "../lib/fix/recipes/cors.js";
 import { probeCookies } from "../lib/fix/recipes/cookies.js";
 import { PROBE_CAP, keepWorst, worstKeeper } from "../lib/fix/probe-cap.js";
 import { scanRepo } from "../src/scan-repo.js";
+import { cpuMs } from "./fixtures/cpu-time.js";
 import { mulberry32 } from "../bench/prng.js";
 
 const temps = [];
@@ -445,9 +446,8 @@ describe("review re-check fixes (9 Nov)", () => {
     it(`${fw}: a server.js of blank lines with no app declaration is read in linear time (doubling check)`, () => {
       const time = (n) => {
         const root = repo({ "package.json": JSON.stringify({ dependencies: { [fw]: "4.0.0" } }), "server.js": `${"\n".repeat(n)}x` });
-        const t = process.hrtime.bigint();
-        probeRepoDetailed(root);
-        return Number(process.hrtime.bigint() - t) / 1e6;
+        // CPU time, not wall clock: a busy CI runner must not fail a linear scan (8 Dec, Node 24).
+        return cpuMs(() => probeRepoDetailed(root));
       };
       time(1000); // warm up
       const small = time(1024 * 1024);

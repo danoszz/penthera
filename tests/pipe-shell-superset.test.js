@@ -301,7 +301,7 @@ describe("S: pipeline boundaries in one forward pass", () => {
       console.log(JSON.stringify(out));`], { encoding: "utf-8", timeout: 120_000, maxBuffer: 1 << 24 });
     expect(r.status, r.stderr || "timed out").toBe(0);
     for (const [k, ms] of Object.entries(JSON.parse(r.stdout))) expect(ms, k).toBeLessThan(8000);
-  });
+  }, 150_000); // the child has 120 s; the assertions above are CPU time
 
   it("escaped and quoted pipes are not boundaries for the parser, and main's regex still reads them", () => {
     expect(caught("| bash")).toBe(true);
@@ -361,7 +361,7 @@ describe("T: encoded redaction in one pass, capped, fail closed", () => {
     }
     expect(out.at(-1).withheld).toBe(true); // past the cap: the excerpt is withheld, never half checked
     expect(out[0].withheld).toBe(false);
-  });
+  }, 150_000); // the child has 120 s; the assertions above are CPU time
 
   it("a known value written out again raw elsewhere in the same text is hidden too", () => {
     const out = redactCommand(`curl --api-key s3cr3tvalue https://x.example/?echo=s3cr3tvalue`);
@@ -439,7 +439,7 @@ describe("prose apostrophes don't switch off the stage parser", () => {
       console.log(JSON.stringify(out));`], { encoding: "utf-8", timeout: 120_000, maxBuffer: 1 << 24 });
     expect(r.status, r.stderr || "timed out").toBe(0);
     for (const [k, ms] of Object.entries(JSON.parse(r.stdout))) expect(ms, k).toBeLessThan(8000);
-  });
+  }, 150_000); // the child has 120 s; the assertions above are CPU time
 
   it("differential against main: 20,000 seeded prose-and-command texts, every text main flags is flagged", () => {
     let seed = 0xa905;
