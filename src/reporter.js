@@ -93,6 +93,14 @@ export function printReport(raw, opts = {}) {
   w("");
 
   // TLS
+  if (result.tls && result.tls.notRead && !result.tls.protocol) {
+    w(`  ${c.dim(line())}`);
+    w(`  ${c.bold("TLS/SSL")}`);
+    w("");
+    w(`  Valid      ${c.red("no")}`);
+    w(`  Not read   ${c.dim(result.tls.notRead.join(", "))}`);
+    w("");
+  }
   if (result.tls && result.tls.protocol) {
     w(`  ${c.dim(line())}`);
     w(`  ${c.bold("TLS/SSL")}`);
@@ -100,10 +108,19 @@ export function printReport(raw, opts = {}) {
     const t = result.tls;
     w(`  Protocol   ${t.protocol === "TLSv1.3" ? c.green(t.protocol) : t.protocol}`);
     w(`  Cipher     ${t.cipher}`);
-    w(`  Issuer     ${t.issuer}`);
-    w(`  Subject    ${t.subject}`);
-    w(`  Expires    ${t.validTo?.slice(0, 10) || "unknown"} ${t.daysUntilExpiry != null ? c.dim(`(${t.daysUntilExpiry}d)`) : ""}`);
+    if (t.notRead?.includes("certificate")) {
+      w(`  Cert       ${c.dim("not read")}`);
+    } else {
+      w(`  Issuer     ${t.issuer}`);
+      w(`  Subject    ${t.subject}`);
+      w(`  Expires    ${t.validTo?.slice(0, 10) || (t.notRead?.includes("certificate dates") ? "not read" : "unknown")} ${t.daysUntilExpiry != null ? c.dim(`(${t.daysUntilExpiry}d)`) : ""}`);
+    }
     w(`  Valid      ${t.valid ? c.green("yes") : c.red("no" + (t.error ? `, ${t.error}` : ""))}`);
+    if (t.keyExchange) {
+      const k = t.keyExchange;
+      const label = k.status === "hybrid" ? c.green(`${k.group} (post-quantum hybrid)`) : k.status === "classical" ? `${k.group || "classical"} ${c.dim("(not quantum-ready yet)")}` : c.dim(`not checked: ${k.reason}`);
+      w(`  Key exch.  ${label}`);
+    }
     w("");
   }
 

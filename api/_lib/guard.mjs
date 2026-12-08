@@ -11,6 +11,7 @@ import { isIP } from "node:net";
 import http from "node:http";
 import https from "node:https";
 import { isPublicIp } from "../../lib/net/ip.js";
+import { pqConnectOptions, readKeyExchange } from "../../lib/tls-pq.js";
 
 export { isPublicIp };
 
@@ -134,6 +135,7 @@ export async function fetchBody(start, { maxRedirects = 4, timeout = 6000, maxBy
 
 function requestOnce(url, address, family, timeout, body = null) {
   const secure = url.protocol === "https:";
+  const pq = pqConnectOptions();
   const lib = secure ? https : http;
   return new Promise((resolve, reject) => {
     const req = lib.request(url, {
@@ -144,8 +146,11 @@ function requestOnce(url, address, family, timeout, body = null) {
       servername: secure && !isIP(url.hostname) ? url.hostname : undefined,
       timeout,
       agent: false,
+      // A browser's TLS groups, post-quantum hybrid first (lib/tls-pq.js), so
+      // this same handshake says which key exchange the site picks.
+      ...(secure ? pq : {}),
     }, (res) => {
-      const tls = secure ? tlsInfo(res.socket) : null;
+      const tls = secure ? tlsInfo(res.socket, Boolean(pq.ecdhCurve)) : null;
       const redirect = res.statusCode >= 300 && res.statusCode < 400;
       const encoded = res.headers["content-encoding"] && !/^identity$/i.test(res.headers["content-encoding"]);
       if (!body || redirect || encoded) {
@@ -199,11 +204,13 @@ function requestOnce(url, address, family, timeout, body = null) {
   });
 }
 
-function tlsInfo(socket) {
+/** What the handshake showed: protocol, post-quantum key exchange, certificate end and issuer. Exported for tests. */
+export function tlsInfo(socket, offeredPq) {
   try {
     const cert = socket.getPeerCertificate?.() || {};
     return {
       protocol: socket.getProtocol?.() || null,
+      keyExchange: readKeyExchange(socket, offeredPq),
       validTo: cert.valid_to || null,
       issuer: cert.issuer?.O || cert.issuer?.CN || null,
     };
