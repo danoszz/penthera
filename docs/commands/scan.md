@@ -12,8 +12,8 @@ Black-box scans of a running app (localhost, preview, or staging) and white-box 
 
 | Mode | Command | Coverage |
 |------|---------|----------|
-| **URL scan** | `penthera https://example.com` | TLS, fingerprinting, endpoint discovery, templates, CORS, cookies, JS CVEs, param discovery, OpenAPI/FastAPI probes, security headers, auth hardening |
-| **Repo scan** | `penthera --repo ./my-app` | API route discovery (Next.js, Express, Hono, Fastify), trust-boundary mapping, hardcoded-secret scanning (including Anthropic, OpenAI, Gemini, Groq, Hugging Face and other AI provider keys), security headers, cookie flags, CORS and login rate limits as your code sets them (the checks [`penthera fix`](fix.md) fixes), and your GitHub Actions workflows ([below](#github-actions-workflows)) |
+| **URL scan** | `penthera https://example.com` | TLS (including [post-quantum key exchange](../post-quantum.md)), fingerprinting, endpoint discovery, templates, CORS, cookies, JS CVEs, param discovery, OpenAPI/FastAPI probes, security headers, auth hardening |
+| **Repo scan** | `penthera --repo ./my-app` | API route discovery (Next.js, Express, Hono, Fastify), trust-boundary mapping, hardcoded-secret scanning (including Anthropic, OpenAI, Gemini, Groq, Hugging Face and other AI provider keys), security headers, cookie flags, CORS and login rate limits as your code sets them (the checks [`penthera fix`](fix.md) fixes), your GitHub Actions workflows ([below](#github-actions-workflows)), and a [crypto inventory](../post-quantum.md#your-code) (short RSA keys, SHA-1 signatures, classical key exchange) |
 | **Combined** | `penthera https://staging.app --repo .` | Black-box and white-box in one run |
 | **Interactive** | `penthera` *(no args)* | Setup wizard: detects the project, runs the offline checks, offers the hook and workflow ([init.md](init.md)) |
 | **Machine audit** | `penthera --machine` | macOS checks (keyloggers, persistence, rootkits) |
@@ -419,7 +419,78 @@ module by any name (`import { runInNewContext } from "node:vm"`,
 `request` (`(r) => r.json()`), `request["json"]()`, `await params` from a
 route's context, `headers()` from `next/headers`, a dynamic `import("node:vm")`,
 `globalThis["eval"](x)` and `Reflect.apply(eval, …)`. Minified code is checked like any
-other code, and Coverage notes how many files were minified. A file over those limits, or one that
+other code, and Coverage notes how many files were minified. Request data also includes Koa's
+`ctx.query`, `ctx.params`, `ctx.headers`, `ctx.cookies.get(`, `ctx.get(` and raw bodies,
+Express's `req.get(` and `req.header(`, NestJS parameters with a request decorator
+(`@Body()`, `@Query()`, `@Param()`, `@Headers()`, `@Cookies()`, `@UploadedFile()`), and
+values passed through `const [a] = …`, `for (const t of …)` and `list.push(…)`.
+
+A sink whose request data has been narrowed is an `info` note, `Narrowed eval in <file>` or
+`Narrowed shell command in <file>`, not a finding. Narrowed means the value can only be one
+of a few fixed strings or a number by then: a choice between two literals
+(`x ? "true" : "false"`), `parseFloat`, `parseInt`, `Number` or `Math.floor`, an exact-match
+allowlist that exits (`if (!["ls", "cat"].includes(x)) return`), an anchored word-list regex
+that exits (`if (!/^(asc|desc)$/.test(x)) return`), or `z.string().regex(…).safeParse(…)` with
+`if (!parsed.success) return`. A character class (`/^[a-z0-9]+$/`) never narrows eval or a
+shell command: a prefix such as `cd /srv && ` or `sudo ` lets one plain word pick the program. Two separate checks must agree: one
+reads the code's structure, the other re-reads each step as one plain line. Anything else
+keeps the finding: a guard on a different name, a guard that doesn't always exit, a regex
+flag, a second declaration of the name, the name passed anywhere else, a rebound `String` or
+a patched prototype, a guard spread over several lines, a guard that is the body of a braceless
+`if`, `while` or `for`, a declaration that doesn't end in `;`, and a sink inside a function
+(a declaration there is hoisted and can run before the guard). In a route file the route
+check still reports the call. The note says which name was
+narrowed. The call is still worth removing: one edit to the check reopens it.
+
+Two more findings come from the same check in JavaScript and TypeScript. `sql-injection in
+<file>`: request data in the SQL text of `.query(`, `.prepare(`, `.execute(`, `.run(`, `.all(` or
+`.get(` when the text is SQL (a string that starts `SELECT`, `INSERT`, `UPDATE`, `DELETE` and
+so on), and always in `$queryRawUnsafe`, `$executeRawUnsafe`, Sequelize's `literal(`, knex's
+`raw(` and `whereRaw(`, Prisma's `raw(`, and `sql.raw(`. A name counts as SQL text when any
+value assigned to it is. Values passed as query parameters (`db.query(sql, [value])`,
+`{ text, values }`) are fine. A tagged template (``sql`… ${x}` ``) is reported like any other
+argument, because a tag's name doesn't say what it does. `path-traversal in <file>`: request data
+in a path handed to `fs` (`readFile`, `writeFile`, `unlink`, `createReadStream` and the rest,
+also `fs/promises` and `fs-extra`) or to `res.sendFile` and `res.download`. Narrowing works here
+too: an allowlist in a const `new Set([...])` that only `.has()` reads, `path.resolve("/base", x)`
+followed by `if (!p.startsWith("/base/")) return` (not `path.join`, which can end in the folder
+itself), the same check with a base held in a `const` that is one node:path call
+(`const root = resolve(dir)`; then `const f = resolve(root, x)` or `normalize(join(root, x))`,
+then `if (!f.startsWith(root + sep)) return`, or `if (f !== root && !f.startsWith(root + sep)) return`),
+where `f` is then read whole (not `join(f, …)` or `f + …`). The second form lets the folder itself
+through, so it doesn't narrow `rm`, `unlink`, writes or moves, and neither does a value built with
+`join`, which can end in the folder with a trailing slash, a non-empty character class with no dot or slash in a path, and a capture from an
+anchored regex with no flags (`const m = /^\/api\/([a-z-]+)$/.exec(url.pathname)`) whose group is
+one non-empty class with no `.`, `/`, `\` or `%`, used as `m[1]` in a path. There `m[1]` may be
+joined to folders that hold no request data (`join(SITE, "api", \`${m[1]}.mjs\`)`), but only as
+a whole operand: `decodeURIComponent(m[1])`, `m[1].replace(…)` or a write to `m[1]` keeps the
+finding. For SQL only fixed
+values and numbers narrow: a character class inside quotes and escape helpers such as pg's
+`escapeLiteral` do not, since quoting rules differ by driver. Not followed: query builders' own `where(` text, `db?.query(`,
+inline `require("fs").readFile(`, SSRF and open redirects (no rule yet).
+
+Python files (`.py`) are read by the same check, outside `venv`, `.venv`, `site-packages`,
+`__pycache__`, `.tox` and test files (`test_*.py`, `*_test.py`, `conftest.py`). Request data is
+`request.args`, `form`, `json`, `get_json()`, `get_data()`, `cookies`, `headers`, `files`,
+Django's `GET`, `POST`, `COOKIES`, `META`, `FILES` and `body`, Starlette's `query_params` and
+`await request.body()`, the parameters of route functions (`@app.route`, `@app.post`,
+`@router.get`; not `Depends(…)` or the framework's own objects), and the arguments after
+`request` in a Django view. It is followed through assignments, `for` loops, `append`, and one
+step into a function in the same file. Four findings come from it: `eval in <file>` (`eval`,
+`exec` or `compile` of a value that isn't a literal; `likely` with request data, `potential`
+without), `command-injection in <file>` (request data in `os.system`, `os.popen` or
+`subprocess` with `shell=True` or `["sh", "-c", …]`), `sql-injection in <file>` (request data
+in the SQL text of `.execute(`, `.raw(`, `.extra(`, `text(` or `RawSQL(`; values passed as
+parameters are fine), and `deserialization in <file>` (`pickle`, `dill`, `marshal`,
+`jsonpickle`, or `yaml.load` without a safe `Loader`, on a value that isn't a literal). The
+same narrowing applies, in Python form: `int(x)` or `float(x)`, `"a" if c else "b"`,
+`if x not in ("ls", "cat"): return`, and `if not re.fullmatch("^(asc|desc)$", x): return`;
+`re.match` and `re.search` don't count, `x not in ("one string")` is a substring test and
+doesn't count either, and a character class narrows neither eval nor a shell command. A file with a
+non-ASCII identifier, `from x import *`, a frame write or a rebound `int`, `str` or `re`
+narrows nothing. A string that never closes marks the scan incomplete.
+Not followed: validators such as jsonschema or Django REST framework serializers, values read
+from a database, a queue or the environment, and calls across files. A file over those limits, or one that
 can't be read at all (a FIFO, a device, no permission), is named and makes the
 scan incomplete: it exits 2. A route or server file linked to another file in
 the project is read through the link. One linked out of the project or to

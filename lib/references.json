@@ -114,6 +114,9 @@
       "owaspwstg42",
       "owasp2025top10"
     ],
+    "crypto": [
+      "owaspwstg42"
+    ],
     "config": [
       "owaspwstg42",
       "owasp2025top10"

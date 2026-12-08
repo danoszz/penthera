@@ -24,6 +24,7 @@ import { scanServerActions } from "../lib/whitebox/server-actions.js";
 import { scanMissingChecks } from "../lib/whitebox/missing-checks.js";
 import { scanCronRoutes } from "../lib/whitebox/cron-routes.js";
 import { scanSessionAuth } from "../lib/whitebox/session-auth.js";
+import { scanCryptoInventory } from "../lib/whitebox/crypto-inventory.js";
 import { buildCoverage } from "../lib/coverage.js";
 import { readRepoFile, isRefused } from "../lib/fs-safe.js";
 import { probeRepoDetailed, findingKey } from "../lib/fix/index.js";
@@ -258,6 +259,13 @@ export async function scanRepo(repoPath, opts = {}) {
   for (const f of scanSessionAuth(repoPath, { refused: refusedSession, ignoredDirs: ignored?.dirs })) result.findings.push(f);
   nameRefused(refusedSession);
   result.executedProbes.push("session-auth");
+  // ── Phase 1b7: crypto inventory (short RSA keys, SHA-1/MD5 signatures,
+  // classical key exchange, TLS groups pinned without a post-quantum hybrid)
+  progress("Taking a crypto inventory (post-quantum readiness)...");
+  const refusedCrypto = [];
+  for (const f of scanCryptoInventory(repoPath, { refused: refusedCrypto, ignoredDirs: ignored?.dirs })) result.findings.push(f);
+  nameRefused(refusedCrypto);
+  result.executedProbes.push("crypto-inventory");
 
   // ── Phase 1c: Code-execution sinks (all server code, not just routes) ──
   progress("Looking for eval, vm and exec sinks...");
