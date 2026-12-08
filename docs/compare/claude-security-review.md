@@ -76,7 +76,7 @@ jobs:
         with:
           fetch-depth: 0
       - name: "Penthera: your open-source cyber security agent"
-        uses: danoszz/penthera@9b67e8dce0267e587deb5ccebd5ffa7a15235806 # v2.4.0
+        uses: danoszz/penthera@ae386f61cbd2f46de4c3289775bad4173bc8708d # v2.5.0
         with:
           mode: deps
           fail-on: high

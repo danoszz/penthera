@@ -44,6 +44,7 @@
           "use-cases/supabase-app-security",
           "use-cases/check-dependencies-offline",
           "commands/scan",
+          "post-quantum",
           "commands/giants",
           "commands/deps",
           "commands/install",
