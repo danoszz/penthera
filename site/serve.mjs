@@ -66,12 +66,28 @@ export function serve({ dir = join(SITE, "dist"), port = 4173, host = "127.0.0.1
     const url = new URL(req.url, "http://localhost");
     const api = /^\/api\/([a-z-]+)$/.exec(url.pathname);
     if (api && existsSync(join(SITE, "..", "api", `${api[1]}.mjs`))) return fn(api[1], req, res);
-    let path = normalize(join(root, decodeURIComponent(url.pathname)));
+    // Every read below takes a const that was checked to stay inside root right before it.
+    const pathname = decodeURIComponent(url.pathname);
+    const asked = normalize(join(root, pathname));
+    if (asked !== root && !asked.startsWith(root + sep)) { res.writeHead(403).end(); return; }
+    // cleanUrls: /terms is terms.html, as on Vercel. Built from the request, not by appending to
+    // `asked`: for the root itself that gave a sibling of the folder (dist.html), not a file in it.
+    const html = normalize(join(root, `${pathname}.html`));
+    if (!html.startsWith(root + sep)) { res.writeHead(403).end(); return; }
+    const chosen = asked !== root && !existsSync(asked) && existsSync(html) ? html : asked;
+    const file = resolve(root, chosen);
+    if (file !== root && !file.startsWith(root + sep)) { res.writeHead(403).end(); return; }
+    let found = null;
+    try { found = statSync(file); } catch { /* no file */ }
+    // A folder is served by its index.html.
+    const index = resolve(root, file, "index.html");
+    if (!index.startsWith(root + sep)) { res.writeHead(403).end(); return; }
+    let indexStat = null;
+    if (found?.isDirectory()) { try { indexStat = statSync(index); } catch { /* no index */ } }
+    const path = resolve(root, found?.isDirectory() ? index : file);
     if (path !== root && !path.startsWith(root + sep)) { res.writeHead(403).end(); return; }
-    let st;
-    // cleanUrls: /terms is terms.html, as on Vercel.
-    if (!existsSync(path) && existsSync(`${path}.html`)) path = `${path}.html`;
-    try { st = statSync(path); if (st.isDirectory()) { path = join(path, "index.html"); st = statSync(path); } } catch {
+    const st = found?.isDirectory() ? indexStat : found;
+    if (!st) {
       // No file: vercel.json rewrites apply now, as on Vercel (filesystem first).
       for (const [re, has, dest] of rewrites) {
         if (re.test(url.pathname) && has.every((h) => h.re.test(String(req.headers[h.key] ?? "")))) {
