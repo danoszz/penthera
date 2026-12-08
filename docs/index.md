@@ -31,6 +31,9 @@ npx penthera
 | "What does `npx penthera` do, and what does it not do?" | [Set up in one command](commands/init.md) |
 | "I build with Cursor, Claude Code, Lovable or another AI tool: how do I add it?" | [Penthera in your coding tool](integrations.md) |
 | "An AI tool built my app. What should I check before I publish it?" | [Before you publish](before-you-publish.md) |
+| "An AI tool wrote most of my app. What should I check before people use it?" | [Security checklist for a vibe-coded app](use-cases/vibe-coded-app-checklist.md) |
+| "Is my Supabase app secure?" | [Is my Supabase app secure?](use-cases/supabase-app-security.md) |
+| "Are my npm dependencies safe?" | [Are my npm dependencies safe?](use-cases/check-dependencies-offline.md) |
 | "How do I scan my running app and its source?" | [Scanning your app](commands/scan.md) |
 | "Is my app ready for post-quantum crypto?" | [Post-quantum readiness](post-quantum.md) |
 | "Can it run gitleaks, Trivy and Semgrep for me, in one report?" | [Other tools in one run: `--giants`](commands/giants.md) |
@@ -45,6 +48,7 @@ For "is my AI setup safe, and can my agent run Penthera?"
 | Your question | Read |
 |---|---|
 | "Is this MCP server or skill safe?" | [Auditing your AI tooling](commands/agents.md) |
+| "Is this MCP server or skill safe to install?" | [Check an MCP server or skill before you install it](use-cases/check-mcp-server.md) |
 | "Can my coding agent run it for me?" | [Penthera as an Agent Skill](commands/skill.md) |
 | "Can my agent call it as a tool?" | [Penthera as an MCP server](commands/mcp.md) |
 | "I let an agent work on my code. What should I check?" | [Running AI agents safely](agents-safely.md) |
