@@ -130,6 +130,10 @@ def upload():
     expect(lines(`import xml.sax.handler as h\np.setFeature(h.feature_external_pes, 1)\n`, "a.py")).toEqual([2]);
   });
 
+  it("a comment between setFeature( and the feature does not hide it", () => {
+    expect(see(`import xml.sax\np = xml.sax.make_parser()\np.setFeature(  # ${"x".repeat(220)}\n    feature_external_ges, True)\n`, "a.py").length).toBe(1);
+  });
+
   it("an unclosed string does not hide a setting after it", () => {
     expect(lines(`from lxml import etree\nx = "never closed\nP = etree.XMLParser(resolve_entities=True)\n`, "a.py")).toEqual([3]);
   });
@@ -216,6 +220,20 @@ public class ImportController {
     expect(see(`DocumentBuilderFactory dbf = DocumentBuilderFactory.newInstance();\ndbf.setFeature("http://apache.org/xml/features/disallow-doctype-decl", Boolean.FALSE);\n`, "A.java").length).toBe(1);
     expect(see(`SAXParserFactory a = SAXParserFactory.newInstance();\nSAXParserFactory b = SAXParserFactory.newInstance();\nXMLReader r = b.newSAXParser().getXMLReader();\nr.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);\n`, "A.java").length).toBe(1);
   });
+
+  it("a \"\"\" in a comment or a string opens no text block, and keywords before parentheses are not helpers", () => {
+    for (const src of [
+      `/** Returns the XML as a text block ("""). */\nDocumentBuilderFactory dbf = DocumentBuilderFactory.newInstance();\n`,
+      `// TODO: move to a """ text block\nDocumentBuilderFactory dbf = DocumentBuilderFactory.newInstance();\n`,
+      `// ends with """\nDocumentBuilderFactory dbf = DocumentBuilderFactory.newInstance();\n`,
+      `String q = "\\"\"\"";\nDocumentBuilderFactory dbf = DocumentBuilderFactory.newInstance();\n`,
+      `DocumentBuilderFactory dbf = DocumentBuilderFactory.newInstance();\nsynchronized (dbf) { b = dbf.newDocumentBuilder(); }\n`,
+      `DocumentBuilderFactory make() {\n  DocumentBuilderFactory dbf = DocumentBuilderFactory.newInstance();\n  if (dbf != null) log.info("x");\n  return (dbf);\n}\n`,
+    ]) expect(see(src, "A.java").length, src).toBe(1);
+    // A real text block with an escaped quote run inside still closes where it should.
+    expect(see(`String t = """\n  say \\""" /* not a comment\n  """;\nDocumentBuilderFactory dbf = DocumentBuilderFactory.newInstance();\n`, "A.java").length).toBe(1);
+    expect(see(`XMLInputFactory xif = XMLInputFactory.newInstance();\nxif.setProperty(XMLInputFactory.SUPPORT_DTD, Boolean.valueOf(false));\n`, "A.java")).toEqual([]);
+  });
 });
 
 describe("the scan", () => {
@@ -289,6 +307,18 @@ describe("work per file is bounded", () => {
       const many = `from lxml import etree\nP = etree.XMLParser(${"resolve_entities=True, ".repeat(n)}\n`;
       const open = `import xml.sax\n${"p.setFeature(feature_external_ges, ".repeat(n)}\n`;
       return cpuMs(() => { see(many, "a.py"); see(open, "b.py"); });
+    };
+    time(200);
+    const small = Math.max(time(2000), 5);
+    const big = time(8000);
+    expect(big).toBeLessThan(small * 12);
+  });
+
+  it("many factories against many hardening calls, and a long chain of readers, stay linear (CPU time)", () => {
+    const time = (n) => {
+      const calls = `${"dbf = DocumentBuilderFactory.newInstance();\n".repeat(n)}${"dbf.setFeature(a, b);\n".repeat(n)}`;
+      const chain = `${Array.from({ length: n }, (_, i) => `a${i + 1} = a${i}.getXMLReader();\n`).join("")}${"a0 = SAXParserFactory.newInstance();\n".repeat(n)}`;
+      return cpuMs(() => { see(calls, "A.java"); see(chain, "B.java"); });
     };
     time(200);
     const small = Math.max(time(2000), 5);

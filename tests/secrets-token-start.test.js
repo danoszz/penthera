@@ -56,6 +56,8 @@ describe("sk- keys: real keys still report after every left context", () => {
     "after an escaped ANSI code (asciinema JSON)": (k) => `[0.1, "o", "\\u001b[1m${k}"]\n`,
     "after a \\e ANSI code": (k) => `echo -e "\\e[32m${k}"\n`,
     "after a \\033 ANSI code": (k) => `printf "\\033[0m${k}"\n`,
+    "after a truecolor ANSI code": (k) => `\x1b[38;2;255;100;0m${k}\n`,
+    "after an erase-line ANSI code": (k) => `\x1b[0K${k}\n`,
     "after an octal quote": (k) => `printf 'KEY=\\042${k}\\042'\n`,
     "after an octal apostrophe": (k) => `$'\\047${k}\\047'\n`,
     "after a double percent-encoding": (k) => `?q=key%253D${k}\n`,
