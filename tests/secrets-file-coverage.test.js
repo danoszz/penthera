@@ -154,3 +154,12 @@ describe("translation files", () => {
     expect(scanFiles({ "config/app.json": j('{ "', PW, '": "Wq7-kz9pL-Hq2v-Rm8x" }\n') })).toEqual(["config/app.json: Hardcoded password in source"]);
   });
 });
+
+describe("finding paths", () => {
+  // On Linux and macOS a backslash is a legal character in a file name, so
+  // the path is split on the platform separator only. Windows can't create
+  // this file name.
+  it.skipIf(process.platform === "win32")("keeps a backslash in a file name as it is", () => {
+    expect(scanFiles({ "src/we\\ird.js": RSA })).toEqual(["src/we\\ird.js: Private key block in source"]);
+  });
+});
