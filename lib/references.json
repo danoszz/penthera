@@ -117,6 +117,10 @@
     "crypto": [
       "owaspwstg42"
     ],
+    "xxe": [
+      "mitrecwe",
+      "owaspwstg42"
+    ],
     "config": [
       "owaspwstg42",
       "owasp2025top10"

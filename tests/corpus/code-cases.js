@@ -43,6 +43,13 @@ export const CODE_CASES = [
     `module.exports.flag = function (req, res) {\n  const v = req.query.on ? "true" : req.query.raw;\n  res.send(String(eval(v)));\n};\n`),
   code("request input in a Python shell command", "app/views.py",
     `from flask import Flask, request\nimport subprocess\napp = Flask(__name__)\n\n@app.route("/ping")\ndef ping():\n    host = request.args.get("host", "")\n    if host not in request.args.getlist("allowed"):\n        return "no", 403\n    subprocess.run("ping -c 1 " + host, shell=True)\n    return "ok"\n`),
+  // 2.7: XML parsers that load external entities (xml-external-entities).
+  code("libxmljs with noent on a request body", "app/api/import/route.ts",
+    `import libxmljs from "libxmljs";\nexport async function POST(req) {\n  const body = await req.text();\n  const doc = libxmljs.parseXml(body, { noent: true });\n  return Response.json({ root: doc.root().name() });\n}\n`),
+  code("lxml resolve_entities on an upload", "app/upload.py",
+    `from flask import Flask, request\nfrom lxml import etree\napp = Flask(__name__)\n\n@app.post("/import")\ndef upload():\n    data = request.files["doc"].read()\n    parser = etree.XMLParser(resolve_entities=True)\n    return etree.fromstring(data, parser).tag\n`),
+  code("Java DocumentBuilderFactory on a request body", "src/main/java/app/ImportController.java",
+    `class ImportController {\n  String importXml(@RequestBody String xml) throws Exception {\n    DocumentBuilderFactory dbf = DocumentBuilderFactory.newInstance();\n    return dbf.newDocumentBuilder().parse(new InputSource(new StringReader(xml))).toString();\n  }\n}\n`),
   code("workflow runs a pull request title", ".github/workflows/triage.yml",
     `name: triage\non: pull_request_target\njobs:\n  greet:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo "\${{ github.event.pull_request.title }}"\n`),
 ];

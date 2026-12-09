@@ -25,6 +25,7 @@ import { scanMissingChecks } from "../lib/whitebox/missing-checks.js";
 import { scanCronRoutes } from "../lib/whitebox/cron-routes.js";
 import { scanSessionAuth } from "../lib/whitebox/session-auth.js";
 import { scanCryptoInventory } from "../lib/whitebox/crypto-inventory.js";
+import { scanXxe } from "../lib/whitebox/xxe.js";
 import { buildCoverage } from "../lib/coverage.js";
 import { readRepoFile, isRefused } from "../lib/fs-safe.js";
 import { probeRepoDetailed, findingKey } from "../lib/fix/index.js";
@@ -266,6 +267,13 @@ export async function scanRepo(repoPath, opts = {}) {
   for (const f of scanCryptoInventory(repoPath, { refused: refusedCrypto, ignoredDirs: ignored?.dirs })) result.findings.push(f);
   nameRefused(refusedCrypto);
   result.executedProbes.push("crypto-inventory");
+
+  // ── Phase 1b8: XML parsers that load external entities (XXE) ──
+  progress("Checking XML parsers for external entities...");
+  const refusedXxe = [];
+  for (const f of scanXxe(repoPath, { refused: refusedXxe, ignoredDirs: ignored?.dirs })) result.findings.push(f);
+  nameRefused(refusedXxe);
+  result.executedProbes.push("xxe");
 
   // ── Phase 1c: Code-execution sinks (all server code, not just routes) ──
   progress("Looking for eval, vm and exec sinks...");
