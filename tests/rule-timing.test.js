@@ -18,6 +18,7 @@ import { findRegistryRedirects, findLoaderEnv } from "../lib/agents/rules.js";
 import { redactCommand } from "../lib/agents/redact.js";
 import { missingCheckHits } from "../lib/whitebox/missing-checks.js";
 import { sessionAuthHits } from "../lib/whitebox/session-auth.js";
+import { cryptoSightings } from "../lib/whitebox/crypto-inventory.js";
 import { uncheckedActions } from "../lib/whitebox/server-actions.js";
 import { findSinks } from "../lib/whitebox/code-sinks.js";
 import { checkWorkflow } from "../lib/whitebox/workflows.js";
@@ -47,6 +48,10 @@ const SCANNERS = [
   { name: "agents: command redaction", file: "lib/agents/redact.js", run: (t) => redactCommand(t), heads: [""] },
   { name: "repo: missing checks", file: "lib/whitebox/missing-checks.js", run: (t) => missingCheckHits(t, "app/api/webhook/route.ts"), heads: ["", WEBHOOK, `import jwt from "jsonwebtoken";\n${WEBHOOK}`] },
   { name: "repo: session and auth", file: "lib/whitebox/session-auth.js", run: (t) => sessionAuthHits(t, { middleware: () => true }), heads: ["", `import session from "express-session";\nconst o = { `, `import NextAuth from "next-auth";\nconst password = encrypt(req.query.token);\n`] },
+  { name: "repo: crypto inventory (JS)", file: "lib/whitebox/crypto-inventory.js", run: (t) => cryptoSightings(t, "a.ts"), heads: ["", `const k = { name: "RSASSA-PKCS1-v1_5", `] },
+  { name: "repo: crypto inventory (Go)", file: "lib/whitebox/crypto-inventory.js", run: (t) => cryptoSightings(t, "a.go"), heads: ["", "cfg := &tls.Config{CurvePreferences: []tls.CurveID{"] },
+  { name: "repo: crypto inventory (Python)", file: "lib/whitebox/crypto-inventory.js", run: (t) => cryptoSightings(t, "a.py"), heads: ["", "k = rsa.generate_private_key("] },
+  { name: "repo: crypto inventory (config)", file: "lib/whitebox/crypto-inventory.js", run: (t) => cryptoSightings(t, "nginx.conf"), heads: ["", "bind :443 ssl "] },
   { name: "repo: server actions", file: "lib/whitebox/server-actions.js", run: (t) => uncheckedActions(t), heads: ["", `"use server";\nexport async function save(form) {\n`] },
   { name: "repo: code sinks", file: "lib/whitebox/code-sinks.js", run: (t) => findSinks(t), heads: ["", `const { exec } = require("child_process");\napp.get("/", (req, res) => {\n`] },
   { name: "repo: workflows", file: "lib/whitebox/workflows.js", run: (t) => checkWorkflow(t, ".github/workflows/ci.yml"), heads: ["", "on: pull_request_target\njobs:\n  a:\n    steps:\n      - run: |\n"] },

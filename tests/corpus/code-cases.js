@@ -36,6 +36,13 @@ export const CODE_CASES = [
     `const { exec } = require("child_process");\nconst express = require("express");\nconst app = express();\napp.get("/convert", (req, res) => {\n  exec("convert " + req.query.file + " out.png", () => res.send("ok"));\n});\n`),
   code("request input in eval", "server/calc.js",
     `const express = require("express");\nconst app = express();\napp.post("/calc", (req, res) => {\n  res.send(String(eval(req.body.expr)));\n});\n`),
+  // E23 (2.6): a narrowing that does not hold. The allowlist checks another name; the choice can yield request data.
+  code("shell command after an allowlist on another name", "server/run.js",
+    `const { exec } = require("child_process");\nmodule.exports.run = async function (req, res) {\n  const cmd = req.query.cmd || "";\n  const mode = req.query.mode || "";\n  if (!["ls", "cat"].includes(mode)) { return res.sendStatus(403); }\n  exec("echo " + cmd, () => res.send("ok"));\n};\n`),
+  code("eval of a choice with a request branch", "server/flag.js",
+    `module.exports.flag = function (req, res) {\n  const v = req.query.on ? "true" : req.query.raw;\n  res.send(String(eval(v)));\n};\n`),
+  code("request input in a Python shell command", "app/views.py",
+    `from flask import Flask, request\nimport subprocess\napp = Flask(__name__)\n\n@app.route("/ping")\ndef ping():\n    host = request.args.get("host", "")\n    if host not in request.args.getlist("allowed"):\n        return "no", 403\n    subprocess.run("ping -c 1 " + host, shell=True)\n    return "ok"\n`),
   code("workflow runs a pull request title", ".github/workflows/triage.yml",
     `name: triage\non: pull_request_target\njobs:\n  greet:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo "\${{ github.event.pull_request.title }}"\n`),
 ];
@@ -54,6 +61,10 @@ export const DECOYS = [
   ["a comment", `// TODO: verifySignature(req) and requireAuth() before launch`],
   ["a parser named like HMAC", `const parts = parseHmacHeader("t=1,v1=abc");`],
   ["an unwrap helper", `const inner = unwrapResult({ ok: true });`],
+  // E23: lines shaped like a narrowing, on names the sink does not use.
+  ["an allowlist on a constant", `if (!["ls", "cat"].includes("ls")) { return; }`],
+  ["a fixed choice", `const allowedBin = Date.now() > 0 ? "ls" : "cat";`],
+  ["a parsed number", `const parsedNum = parseFloat("1");`],
 ];
 
 /** `text` with `line` added as the first statement of its first function body, or null when there is none. */

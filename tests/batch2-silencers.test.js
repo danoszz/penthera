@@ -7,6 +7,7 @@
  *
  * Each "hides nothing" case reported no finding on main before the fix.
  */
+import { cpuNow } from "./fixtures/cpu-time.js";
 import { describe, it, expect } from "vitest";
 import { missingCheckHits, WEBHOOK_RULE } from "../lib/whitebox/missing-checks.js";
 import { uncheckedActions } from "../lib/whitebox/server-actions.js";
@@ -114,8 +115,8 @@ describe("auth reader: validateRequest and validateSession on any object (01M81P
   it("reads a long receiver and long arguments in bounded steps", () => {
     const long = "a".repeat(200000);
     const text = `${long}.validateRequest(${long}, ${long});\n`.repeat(8);
-    const s = performance.now();
+    const s = cpuNow();
     expect(callsAuth(text)).toBe(false);
-    expect(performance.now() - s).toBeLessThan(2000);
+    expect(cpuNow() - s).toBeLessThan(2000);
   });
 });
