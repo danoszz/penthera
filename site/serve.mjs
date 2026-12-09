@@ -6,6 +6,7 @@
  *   node site/serve.mjs [--port 4173] [--dir site/dist]
  */
 import { createServer } from "node:http";
+import { pipeline } from "node:stream";
 import { readFileSync, statSync, createReadStream, existsSync } from "node:fs";
 import { dirname, extname, join, normalize, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -105,11 +106,11 @@ export function serve({ dir = join(SITE, "dist"), port = 4173, host = "127.0.0.1
       const start = range[1] ? Number(range[1]) : st.size - Number(range[2]);
       const end = range[1] && range[2] ? Math.min(Number(range[2]), st.size - 1) : st.size - 1;
       res.writeHead(206, { ...headers, "Content-Range": `bytes ${start}-${end}/${st.size}`, "Content-Length": end - start + 1 });
-      createReadStream(path, { start, end }).pipe(res);
+      pipeline(createReadStream(path, { start, end }), res, () => {});
       return;
     }
     res.writeHead(200, { ...headers, "Content-Length": st.size });
-    if (req.method === "HEAD") res.end(); else createReadStream(path).pipe(res);
+    if (req.method === "HEAD") res.end(); else pipeline(createReadStream(path), res, () => {});
   });
   return new Promise((ok) => server.listen(port, host, () => ok(server)));
 }
