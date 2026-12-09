@@ -37,6 +37,7 @@ The standards are final:
 - **NIST [IR 8547](https://csrc.nist.gov/pubs/ir/8547/final)**, "Transition
   to Post-Quantum Cryptography Standards" (October 2026), is NIST's plan for
   the move.
+
 On 2 December 2026, NSA's press release
 ["NSA Advises Immediate Transition to Post-Quantum Cryptography to Protect National Security Systems"](https://www.nsa.gov/Press-Room/Press-Releases-Statements/Press-Release-View/Article/4662430/nsa-advises-immediate-transition-to-post-quantum-cryptography-to-protect-nation/)
 told the owners, operators and vendors of US national security systems to
