@@ -34,3 +34,22 @@ export function cpuNow() {
   const { user, system } = process.cpuUsage();
   return (user + system) / 1000;
 }
+
+/**
+ * How much slower this machine's CPU is than the one the absolute limits were
+ * set on, as a factor of at least 1. CPU time removes waiting, not slow cores:
+ * a GitHub runner did the same linear work in 5.3 s that takes about 1 s on the
+ * maintainer's Mac (9 Dec 2026). Multiply an absolute "under N ms" limit by this
+ * factor; leave doubling ratios alone, since they compare the machine with itself.
+ * The reference work is fixed string scanning, the same kind the scanners do.
+ */
+export const REFERENCE_MS = 47; // measured on the maintainer's Mac, 9 Dec 2026
+export function cpuScale() {
+  const text = "const { a } = b; curl x | env -S bash\n".repeat(40000);
+  const ms = cpuMs(() => {
+    let n = 0;
+    for (let i = 0; i < 30; i++) n += (text.match(/[{}|]/g) || []).length + text.split("\n").length;
+    return n;
+  }, { runs: 5 });
+  return Math.max(1, ms / REFERENCE_MS);
+}

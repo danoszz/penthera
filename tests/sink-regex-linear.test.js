@@ -15,6 +15,9 @@ import { spawnSync } from "node:child_process";
 import { resolve } from "node:path";
 
 const LIB = resolve("lib/whitebox/code-sinks.js");
+import { cpuScale } from "./fixtures/cpu-time.js";
+// Absolute limits were set on the maintainer's Mac; a slower CI CPU scales them (ratios stay as they are).
+const SCALE = cpuScale();
 const CPU_TIME = resolve("tests/fixtures/cpu-time.js"); // the children measure CPU time, not wall-clock time
 const run = (body, timeout = 120_000) => {
   const r = spawnSync(process.execPath, ["--input-type=module", "-e", `
@@ -67,7 +70,7 @@ describe("code-sink regexes are linear (2.3.2)", { timeout: 190_000 }, () => {
       console.log(JSON.stringify(out));`, 180_000);
     for (const c of out) {
       expect(c.hits, c.k).toBe(1);
-      expect(c.ms, c.k).toBeLessThan(5000);
+      expect(c.ms, c.k).toBeLessThan(5000 * SCALE);
     }
   }, 120_000);
 
@@ -78,7 +81,7 @@ describe("code-sink regexes are linear (2.3.2)", { timeout: 190_000 }, () => {
       console.log(JSON.stringify([time(line), time(at256)]));`, 180_000);
     for (const c of out) {
       expect(c.hits).toBe(1);
-      expect(c.ms).toBeLessThan(5000);
+      expect(c.ms).toBeLessThan(5000 * SCALE);
     }
   });
 
@@ -142,8 +145,8 @@ describe("brace lists are read whole: a padded binding is still bound (Vercel U,
       const close = "} =      ".repeat(400000) + SINK;
       console.log(JSON.stringify({ big: time(big), many: time(many), open: time(open), close: time(close), kib: big.length >> 10 }));`, 180_000);
     expect(out.kib).toBeGreaterThan(3000);
-    for (const k of ["big", "many", "close"]) { expect(out[k].hits, k).toBe(1); expect(out[k].ms, k).toBeLessThan(5000); }
-    expect(out.open.ms).toBeLessThan(5000);
+    for (const k of ["big", "many", "close"]) { expect(out[k].hits, k).toBe(1); expect(out[k].ms, k).toBeLessThan(5000 * SCALE); }
+    expect(out.open.ms).toBeLessThan(5000 * SCALE);
   }, 120_000);
 
   it.skipIf(spawnSync("git", ["cat-file", "-e", "origin/main:lib/whitebox/code-sinks.js"]).status !== 0)(
