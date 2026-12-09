@@ -23,3 +23,14 @@ export function cpuMs(fn, { runs = 1 } = {}) {
   }
   return best;
 }
+
+/**
+ * The process's CPU time so far, in milliseconds. A drop-in for
+ * `performance.now()` in a "start, work, subtract" timer: the difference counts
+ * only the CPU this process spent, not the time it sat descheduled. Prefer
+ * `cpuMs(fn, { runs })` when you can wrap the work in a function.
+ */
+export function cpuNow() {
+  const { user, system } = process.cpuUsage();
+  return (user + system) / 1000;
+}

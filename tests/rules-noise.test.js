@@ -10,7 +10,7 @@
  *   4. Rate-limit and timing-compare hints are low.
  */
 import { describe, it, expect, afterAll } from "vitest";
-import { cpuMs } from "./fixtures/cpu-time.js";
+import { cpuMs, cpuNow } from "./fixtures/cpu-time.js";
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
@@ -86,9 +86,9 @@ describe("Supabase auth.getSession() is not an auth check", () => {
   });
   it("matches getSession linearly, whatever whitespace stands before it", () => {
     const pad = " ".repeat(200000);
-    const s = Date.now();
+    const s = cpuNow();
     expect(SESSION_CHECK_RE.test(`auth.${pad}getSession(`.repeat(5) + `${pad}x`)).toBe(false);
-    expect(Date.now() - s).toBeLessThan(2000);
+    expect(cpuNow() - s).toBeLessThan(2000);
   });
 });
 
@@ -141,7 +141,7 @@ describe("route RISK patterns: low hints skip comments, serious sinks never do",
     expect(risks("")).toEqual([]);
     const re = new RegExp(SHELL_EXEC_RE.source, "g");
     const gen = (n) => "// exec( innerHTML\n".repeat(n);
-    const ms = (n) => { const src = gen(n); codeMatcher(src).has(re); const t = process.hrtime.bigint(); for (let k = 0; k < 3; k++) { codeMatcher(src).has(re); riskPatterns(src); } return Number(process.hrtime.bigint() - t) / 1e6; };
+    const ms = (n) => { const src = gen(n); codeMatcher(src).has(re); return cpuMs(() => { for (let k = 0; k < 3; k++) { codeMatcher(src).has(re); riskPatterns(src); } }, { runs: 5 }); };
     const small = Math.max(ms(4000), 0.5);
     expect(ms(32000) / small).toBeLessThan(24);
   });

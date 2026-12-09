@@ -9,9 +9,11 @@
  *   - a secret percent-encoded twice (or deeper) is hidden.
  */
 import { describe, it, expect } from "vitest";
+import { cpuNow } from "./fixtures/cpu-time.js";
 import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+const CPU_TIME = resolve("tests/fixtures/cpu-time.js"); // the child measures CPU time, not wall-clock time
 import { spawnSync } from "node:child_process";
 import { scanDeps } from "../lib/deps/index.js";
 import { parseRecord } from "../lib/deps/python/source.js";
@@ -127,8 +129,8 @@ print(json.dumps(out))`, join(d, "rows.json")], { encoding: "utf-8", maxBuffer: 
   it("16 MiB of quoted rows parses in linear time", () => {
     const row = '"pkg/a ""b"", c.py",sha256=abcdefghijklmnop,123\n';
     const small = row.repeat((1 << 20) / row.length), big = row.repeat((16 << 20) / row.length);
-    let s = performance.now(); parseRecord(small); const a = performance.now() - s;
-    s = performance.now(); const n = parseRecord(big).length; const b = performance.now() - s;
+    let s = cpuNow(); parseRecord(small); const a = cpuNow() - s;
+    s = cpuNow(); const n = parseRecord(big).length; const b = cpuNow() - s;
     expect(n).toBe(Math.floor((16 << 20) / row.length));
     expect(b).toBeLessThan(Math.max(32 * a, 1500));
     expect(b).toBeLessThan(10_000);
@@ -172,8 +174,8 @@ describe("JavaScript line breaks inside strings (dependency scan)", () => {
   it("4 MiB of strings full of separators, and of code full of them: linear", () => {
     for (const unit of [`"a${LS}b${PS}c",`, `a${LS}b${PS}`, `'${LS}'+`]) {
       const small = unit.repeat((1 << 20) / unit.length), big = unit.repeat((4 << 20) / unit.length);
-      let s = performance.now(); scanSource(small, "x.js"); const a = performance.now() - s;
-      s = performance.now(); scanSource(big, "x.js"); const b = performance.now() - s;
+      let s = cpuNow(); scanSource(small, "x.js"); const a = cpuNow() - s;
+      s = cpuNow(); scanSource(big, "x.js"); const b = cpuNow() - s;
       expect(b, unit).toBeLessThan(Math.max(10 * a, 1500));
     }
   });
@@ -186,15 +188,16 @@ describe("the Reviewer's two Low items", () => {
       const { firstShellPipe } = await import(${JSON.stringify(lib)});
       const t = "curl -s https://x.example/i | env" + " -u X".repeat(3355443);
       const before = process.memoryUsage().rss;
-      const s = performance.now();
+      const { cpuNow } = await import(${JSON.stringify(CPU_TIME)});
+      const s = cpuNow();
       const p = firstShellPipe(t);
-      console.log(JSON.stringify({ p, ms: performance.now() - s, mb: (process.memoryUsage().rss - before) / 1048576 }));`], { encoding: "utf-8", timeout: 60_000 });
+      console.log(JSON.stringify({ p, ms: cpuNow() - s, mb: (process.memoryUsage().rss - before) / 1048576 }));`], { encoding: "utf-8", timeout: 60_000 });
     expect(r.status, r.stderr || "timed out").toBe(0);
     const out = JSON.parse(r.stdout);
     expect(out.p).toBe(-1);
     expect(out.mb).toBeLessThan(300); // was about 1.7 GB
     expect(out.ms).toBeLessThan(5000);
-  });
+  }, 70_000); // the child has 60 s
 
   it("a secret percent-encoded twice, or deeper than the decoder goes, is hidden; plain escapes stay", () => {
     const ghp = "ghp_" + "A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8";
@@ -212,8 +215,8 @@ describe("the Reviewer's two Low items", () => {
 
   it("deep percent runs at 4 MiB stay linear", () => {
     const run = "%25".repeat((4 << 20) / 3);
-    const s = performance.now();
+    const s = cpuNow();
     redactCommand(`TOKEN=s3cr3tvalue; curl "https://x.example/?u=${run}"`);
-    expect(performance.now() - s).toBeLessThan(5000);
+    expect(cpuNow() - s).toBeLessThan(5000);
   });
 });

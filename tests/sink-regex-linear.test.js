@@ -15,11 +15,13 @@ import { spawnSync } from "node:child_process";
 import { resolve } from "node:path";
 
 const LIB = resolve("lib/whitebox/code-sinks.js");
+const CPU_TIME = resolve("tests/fixtures/cpu-time.js"); // the children measure CPU time, not wall-clock time
 const run = (body, timeout = 120_000) => {
   const r = spawnSync(process.execPath, ["--input-type=module", "-e", `
     const { findSinks } = await import(${JSON.stringify(LIB)});
     const SINK = '\\nconst cp = require("child_process");\\napp.post("/x", (req, res) => { cp.exec(req.body.c); });\\n';
-    const time = (src) => { const s = performance.now(); const hits = findSinks(src).length; return { ms: performance.now() - s, hits }; };
+    const { cpuNow } = await import(${JSON.stringify(CPU_TIME)});
+    const time = (src) => { const s = cpuNow(); const hits = findSinks(src).length; return { ms: cpuNow() - s, hits }; };
     ${body}`], { encoding: "utf-8", timeout, maxBuffer: 1 << 24 });
   expect(r.status, r.stderr || "timed out").toBe(0);
   return JSON.parse(r.stdout);
@@ -40,7 +42,7 @@ const CASES = String.raw`
     "x( run": (n) => "x(".repeat(n / 2),
   };`;
 
-describe("code-sink regexes are linear (2.3.2)", () => {
+describe("code-sink regexes are linear (2.3.2)", { timeout: 190_000 }, () => {
   it("256 KiB and 1 MiB of each crafted input: fast, and about 4x from n to 4n, not 16x", () => {
     const out = run(`${CASES}
       const out = [];
@@ -112,7 +114,7 @@ describe("code-sink regexes are linear (2.3.2)", () => {
 });
 
 // Vercel U: the import-length cap dropped a padded shell binding. Brace lists are read whole now.
-describe("brace lists are read whole: a padded binding is still bound (Vercel U, checklist row 1)", () => {
+describe("brace lists are read whole: a padded binding is still bound (Vercel U, checklist row 1)", { timeout: 190_000 }, () => {
   const pad = (n, f) => Array.from({ length: n }, (_, i) => f(i)).join(", ");
   const H = '\napp.post("/x", (req, res) => { runTask(req.body.c); });\n';
   const forms = (n) => ({
