@@ -17,7 +17,7 @@ import { fallbackSites, probeCors } from "../lib/fix/recipes/cors.js";
 import { probeCookies } from "../lib/fix/recipes/cookies.js";
 import { PROBE_CAP, keepWorst, worstKeeper } from "../lib/fix/probe-cap.js";
 import { scanRepo } from "../src/scan-repo.js";
-import { cpuMs } from "./fixtures/cpu-time.js";
+import { cpuMs, cpuNow } from "./fixtures/cpu-time.js";
 import { mulberry32 } from "../bench/prng.js";
 
 const temps = [];
@@ -73,18 +73,27 @@ describe("the CORS fallback finder (row 16: a rewrite is checked against the old
   });
 
   it("takes linear time on blanks inside .get( ... ) too", () => {
-    const t = Date.now();
+    const t = cpuNow();
     const src = `x.get(${" ".repeat(1024 * 1024)}"origin") || "*" `.repeat(4);
     expect(fallbackSites(src)).toHaveLength(4);
-    expect(Date.now() - t).toBeLessThan(2000);
+    expect(cpuNow() - t).toBeLessThan(2000);
   });
 
   it("takes linear time: 5 MiB of letters, where the old regex needed hours (row 15)", () => {
-    const t = Date.now();
+    const t = cpuNow();
     fallbackSites(`${"a".repeat(5 * 1024 * 1024)} || "*"`);
-    expect(Date.now() - t).toBeLessThan(2000);
+    expect(cpuNow() - t).toBeLessThan(2000);
   });
 });
+
+// Runs the CLI on `root` with a preload that reports the child's own CPU time, so the limit
+// counts the work it did and not the time a busy runner kept it waiting.
+function spawnCli(root) {
+  const report = join(root, "cpu-report.txt");
+  const out = spawnSync(process.execPath, ["--import", resolve("tests/fixtures/cpu-report.mjs"), resolve("bin/penthera.js"), "--repo", root], { encoding: "utf-8", env: { ...process.env, HOME: root, NO_COLOR: "1", CI: "1", CPU_REPORT_FILE: report }, timeout: 120_000 });
+  out.cpu = Number(readFileSync(report, "utf-8"));
+  return out;
+}
 
 describe("work per file is bounded at the size cap (rows 4, 15)", () => {
   const MiB = 1024 * 1024;
@@ -98,9 +107,9 @@ describe("work per file is bounded at the size cap (rows 4, 15)", () => {
   for (const [name, text] of Object.entries(cases)) {
     it(`${name}: scanned in bounded time, findings capped`, () => {
       const root = repo({ ...EXPRESS, "server.js": text });
-      const t = Date.now();
+      const t = cpuNow();
       const { findings, coverage } = probeRepoDetailed(root);
-      expect(Date.now() - t).toBeLessThan(15_000);
+      expect(cpuNow() - t).toBeLessThan(15_000);
       expect(coverage.examined).toContain("server.js");
       const perRecipe = new Map();
       for (const f of findings) perRecipe.set(f.source, (perRecipe.get(f.source) || 0) + 1);
@@ -238,9 +247,9 @@ describe("refused and linked files (row 2)", () => {
 
   it("a file whose cookie calls were not all read (the read budget) makes the scan incomplete", async () => {
     const root = repo({ ...NEXT, "app/a.ts": `const s = cookies();\n${"s.set(".repeat(400_000)}\n` });
-    const t = Date.now();
+    const t = cpuNow();
     const r = await scanRepo(root);
-    expect(Date.now() - t).toBeLessThan(20_000);
+    expect(cpuNow() - t).toBeLessThan(20_000);
     expect(r.incomplete).toContainEqual({ file: "app/a.ts", reason: "not all cookie calls read" });
     expect(r.findings).toContainEqual(expect.objectContaining({ title: "Cookie calls not all checked: app/a.ts", severity: "info" }));
   }, 60_000);
@@ -363,9 +372,9 @@ describe("review re-check fixes (9 Nov)", () => {
   });
 
   it("multi-line reading stays bounded: unclosed calls over many lines end in the read budget, not hours", () => {
-    const t = Date.now();
+    const t = cpuNow();
     const found = probeCookies("a.js", 'res.cookie("s", v,\n'.repeat(200_000));
-    expect(Date.now() - t).toBeLessThan(15_000);
+    expect(cpuNow() - t).toBeLessThan(15_000);
     expect(found.at(-1)).toMatchObject({ title: "Cookie calls not all checked: a.js", incomplete: { file: "a.js" } });
   }, 60_000);
 
@@ -373,9 +382,8 @@ describe("review re-check fixes (9 Nov)", () => {
     const files = { ...EXPRESS };
     for (let i = 0; i < 4; i++) files[`s${i}.js`] = 'res.cookie("session","b");\n'.repeat(Math.floor(3.9e6 / 27));
     const root = repo(files);
-    const t = Date.now();
-    const out = spawnSync(process.execPath, [resolve("bin/penthera.js"), "--repo", root], { encoding: "utf-8", env: { ...process.env, HOME: root, NO_COLOR: "1", CI: "1" }, timeout: 120_000 });
-    expect(Date.now() - t).toBeLessThan(30_000);
+    const out = spawnCli(root);
+    expect(out.cpu).toBeLessThan(30_000);
     expect(out.stdout).toMatch(/A fix recipe matches \d+ of the \d+ problems?: penthera fix --plan --repo/);
   }, 120_000);
 
@@ -384,9 +392,8 @@ describe("review re-check fixes (9 Nov)", () => {
     const body = `const s = cookies();\n${'s.set("a",\n'.repeat(400)}`;
     for (let i = 0; i < 1350; i++) files[`app/f${i}.ts`] = body;
     const root = repo(files);
-    const t = Date.now();
-    const out = spawnSync(process.execPath, [resolve("bin/penthera.js"), "--repo", root], { encoding: "utf-8", env: { ...process.env, HOME: root, NO_COLOR: "1", CI: "1" }, timeout: 120_000 });
-    expect(Date.now() - t).toBeLessThan(30_000);
+    const out = spawnCli(root);
+    expect(out.cpu).toBeLessThan(30_000);
     expect(out.status).toBe(2); // the calls do not close: not all read, so the run is incomplete
   }, 120_000);
 

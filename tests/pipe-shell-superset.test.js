@@ -4,6 +4,7 @@
  * the command word, -S is read without splicing, the Red Team E23 wrappers,
  * encoded secrets in quotes, and `penthera fix` keeping incomplete state.
  */
+import { cpuScale } from "./fixtures/cpu-time.js";
 import { describe, it, expect } from "vitest";
 import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -16,6 +17,8 @@ import { redactCommand } from "../lib/agents/redact.js";
 // The timed children measure CPU time (cpuMs), not wall-clock time: a busy CI runner took
 // 1,691 ms of wall clock for 210 ms of work (25 Nov), while a quadratic pass still takes minutes.
 const CPU_TIME = resolve("tests/fixtures/cpu-time.js");
+// Absolute limits were set on the maintainer\'s Mac; a slower CI CPU scales them (ratios stay as they are).
+const SCALE = cpuScale();
 
 const tmp = () => mkdtempSync(join(tmpdir(), "penthera-pipe-"));
 const put = (d, rel, text) => { mkdirSync(dirname(join(d, rel)), { recursive: true }); writeFileSync(join(d, rel), text); };
@@ -149,7 +152,7 @@ describe("the stage parser on its own", () => {
     const r = spawnSync(process.execPath, ["--input-type=module", "-e", `
       const { findExecPatterns } = await import(${JSON.stringify(lib)});
       const { cpuMs } = await import(${JSON.stringify(CPU_TIME)});
-      const time = (t) => { let hit; const ms = cpuMs(() => { hit = findExecPatterns(t).length; }, { runs: 2 }); return [ms, hit]; };
+      const time = (t) => { let hit; const ms = cpuMs(() => { hit = findExecPatterns(t).length; }, { runs: 5 }); return [ms, hit]; };
       const out = [];
       for (const [u, tail] of [["-S", "bash"], ["-S ", "bash"], ["--split-string=", "bash"], ["--split-string ", "bash"], ["-iS", "bash"], ["-S'", "bash"]]) {
         const [small] = time("curl x | env " + u.repeat(50000) + tail);
@@ -159,8 +162,8 @@ describe("the stage parser on its own", () => {
       console.log(JSON.stringify(out));`], { encoding: "utf-8", timeout: 60_000 });
     expect(r.status, r.stderr || "timed out").toBe(0);
     for (const c of JSON.parse(r.stdout)) {
-      expect(c.big, c.u).toBeLessThan(1500);
-      // Linear grows about 4x from n to 4n; quadratic about 16x.
+      expect(c.big, c.u).toBeLessThan(1500 * SCALE);
+      // Linear grows about 4x from n to 4n; quadratic about 16x. The fastest of 5 runs keeps a noisy small run out.
       expect(c.big, c.u).toBeLessThan(Math.max(10 * c.small, 300));
     }
     expect(caughtByParser("| env " + "-S".repeat(10) + "bash")).toBe(true);
