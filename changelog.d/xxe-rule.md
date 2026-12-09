@@ -10,7 +10,8 @@ section: Detection
   else medium. xml.etree, minidom, defusedxml, xmldom, xml2js and
   fast-xml-parser are not reported. On the development half of the E23
   benchmark it found all 88 vulnerable XXE cases and none of the 90 safe ones;
-  it was tuned on that half in two rounds. Java files are new to `--repo`, so
+  it was tuned on that half in two rounds. Scored once on the held-out half: all
+  92 vulnerable cases (53 at high) and none of the 90 safe ones. Java files are new to `--repo`, so
   one over 4 MiB, or one it may not read, now ends the scan incomplete (exit 2).
   `explain_finding` knows the rule. Limits in
   [docs/commands/scan.md](docs/commands/scan.md#xml-parsers-that-load-external-entities).
