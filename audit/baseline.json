@@ -66,13 +66,6 @@
         "reason": "Deliberate fixture: made-up values that check the three secret rules added in 2.5 (connection string, hardcoded fallback, JWT hardcoded key) report them (tests/mythos-batch-5.test.js). Never a real credential."
       },
       {
-        "fingerprint": "73de96ec26627430",
-        "severity": "critical",
-        "title": "OpenAI API key (legacy format) in source",
-        "location": "tests/scrub.test.js",
-        "reason": "Not a key: a made-up compound word that begins with `risk-`, in a test that checks the scrubber leaves ordinary prose alone (tests/scrub.test.js). The `sk-` inside `risk-` matches the legacy OpenAI key shape."
-      },
-      {
         "fingerprint": "ff9853e395b8d098",
         "severity": "high",
         "title": "Secret with a hardcoded fallback in source",
@@ -110,13 +103,6 @@
         "title": "JWT secret assignment in source",
         "location": "tests/fixtures/fix/next/app/api/login/route.ts",
         "reason": "Deliberate fixture: a fake hardcoded secret that the secret-to-env fix recipe moves to an environment variable (tests/fix.test.js). Never a real credential."
-      },
-      {
-        "fingerprint": "73de96ec26627430",
-        "severity": "critical",
-        "title": "OpenAI API key (legacy format) in source",
-        "location": "tests/scrub.test.js",
-        "reason": "Not a key: a made-up compound word that begins with `risk-`, in a test that checks the scrubber leaves ordinary prose alone (tests/scrub.test.js). The `sk-` inside `risk-` matches the legacy OpenAI key shape."
       },
       {
         "fingerprint": "ca8eac4d369ae53a",
