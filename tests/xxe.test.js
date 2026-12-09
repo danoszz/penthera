@@ -188,6 +188,34 @@ public class ImportController {
       `DocumentBuilderFactory dbf = DocumentBuilderFactory.newInstance();\ndbf.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);\n`,
     ]) expect(see(src, "A.java").length, src).toBe(1);
   });
+
+  // 2.7 review: each of these was a miss on the first version.
+  it("a factory used at once is reported whatever the builder is named; logging it or a long comment does not silence it", () => {
+    for (const src of [
+      // chained, the builder assigned: the name is the builder's, not the factory's
+      `DocumentBuilder b = DocumentBuilderFactory.newInstance().newDocumentBuilder();\nXmlSecurity.harden(b);\n`,
+      // logged, printed or null-checked: those calls do not configure it
+      `DocumentBuilderFactory dbf = DocumentBuilderFactory.newInstance();\nlog.debug("factory {}", dbf);\nObjects.requireNonNull(dbf);\nSystem.out.println(dbf);\n`,
+      // a long comment between = and the call
+      `DocumentBuilderFactory dbf =\n    /* ${"x".repeat(190)} */\n    DocumentBuilderFactory.newInstance();\n`,
+      // a text block holding /* does not blank the rest of the file
+      `String doc = """\n  allowed: /api/*\n  """;\nDocumentBuilderFactory dbf = DocumentBuilderFactory.newInstance();\n`,
+    ]) expect(see(src, "A.java").length, src).toBe(1);
+  });
+
+  it("reads hardening wrapped over lines, Boolean constants, ACCESS_EXTERNAL_DTD on any factory, and the factory's own reader", () => {
+    for (const src of [
+      `DocumentBuilderFactory dbf = DocumentBuilderFactory.newInstance();\ndbf.setFeature(\n    "http://apache.org/xml/features/disallow-doctype-decl",\n    true);\n`,
+      `DocumentBuilderFactory dbf = DocumentBuilderFactory.newInstance();\ndbf.setFeature("http://apache.org/xml/features/disallow-doctype-decl", Boolean.TRUE);\n`,
+      `XMLInputFactory xif = XMLInputFactory.newInstance();\nxif.setProperty(XMLInputFactory.SUPPORT_DTD, Boolean.FALSE);\n`,
+      `XMLInputFactory xif = XMLInputFactory.newInstance();\nxif.setProperty(XMLConstants.ACCESS_EXTERNAL_DTD, "");\n`,
+      `SAXParserFactory spf = SAXParserFactory.newInstance();\nXMLReader reader = spf.newSAXParser().getXMLReader();\nreader.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);\n`,
+      `SAXParserFactory spf = SAXParserFactory.newInstance();\nSAXParser parser = spf.newSAXParser();\nXMLReader r = parser.getXMLReader();\nr.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);\n`,
+    ]) expect(see(src, "A.java"), src).toEqual([]);
+    // Boolean.FALSE on disallow, and a reader of another factory, still report.
+    expect(see(`DocumentBuilderFactory dbf = DocumentBuilderFactory.newInstance();\ndbf.setFeature("http://apache.org/xml/features/disallow-doctype-decl", Boolean.FALSE);\n`, "A.java").length).toBe(1);
+    expect(see(`SAXParserFactory a = SAXParserFactory.newInstance();\nSAXParserFactory b = SAXParserFactory.newInstance();\nXMLReader r = b.newSAXParser().getXMLReader();\nr.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);\n`, "A.java").length).toBe(1);
+  });
 });
 
 describe("the scan", () => {
@@ -253,6 +281,18 @@ describe("work per file is bounded", () => {
     const small = Math.max(time(2000), 5);
     const big = time(8000);
     // 4x the input: allow 12x, far under the 16x of a quadratic path.
+    expect(big).toBeLessThan(small * 12);
+  });
+
+  it("one long Python call full of settings, and unclosed setFeature calls, stay linear (CPU time)", () => {
+    const time = (n) => {
+      const many = `from lxml import etree\nP = etree.XMLParser(${"resolve_entities=True, ".repeat(n)}\n`;
+      const open = `import xml.sax\n${"p.setFeature(feature_external_ges, ".repeat(n)}\n`;
+      return cpuMs(() => { see(many, "a.py"); see(open, "b.py"); });
+    };
+    time(200);
+    const small = Math.max(time(2000), 5);
+    const big = time(8000);
     expect(big).toBeLessThan(small * 12);
   });
 });

@@ -234,7 +234,7 @@ const CODE_PATTERNS = {
   },
 };
 
-/** The patterns with a line of their own, for the mapping test in tests/brief-plain.test.js. */
+/** The patterns with a line of their own, for the mapping test in tests/brief-rule-text.test.js. */
 export const CODE_PATTERN_LINES = CODE_PATTERNS;
 
 const ruleId = (f) => String(f.rule || f.templateId || "");
@@ -248,7 +248,8 @@ export const PLAIN_LINES = [SECRET, ...SECRETS.map(([, v]) => v), ...Object.valu
  */
 export function plainWords(f) {
   if (!f) return null;
-  const byRule = RULES[ruleId(f)] || RULES[f.category];
+  const own = (table, key) => (key != null && Object.hasOwn(table, key) ? table[key] : null);
+  const byRule = own(RULES, ruleId(f)) || own(RULES, f.category);
   if (byRule) return byRule;
   if (f.source === "secret-scan" || f.category === "secrets") {
     const title = String(f.title || "");

@@ -8,6 +8,8 @@
 import { describe, it, expect } from "vitest";
 import { findSecretsInText, gluedToWord } from "../lib/whitebox/secrets.js";
 import { scrubSecrets } from "../lib/scrub.js";
+import { maskSecrets } from "../lib/ai/units.js";
+import { redactCommand } from "../lib/agents/redact.js";
 
 const fill = (n, chars = "aB3dE5fG7h") => chars.repeat(Math.ceil(n / chars.length)).slice(0, n);
 const hex = (n) => fill(n, "0a1b2c3d4e5f");
@@ -48,6 +50,15 @@ describe("sk- keys: real keys still report after every left context", () => {
     "after an underscore": (k) => `OPENAI_${k}\n`,
     "in parentheses": (k) => `new OpenAI(${k})\n`,
     "after a tab": (k) => `key\t${k}\n`,
+    // Blind review, 2.7: escapes and log shapes a key can follow.
+    "after an ANSI color code": (k) => `\x1b[1m${k}\x1b[0m\n`,
+    "after an ANSI code with two parameters": (k) => `\x1b[1;32m${k}\n`,
+    "after an escaped ANSI code (asciinema JSON)": (k) => `[0.1, "o", "\\u001b[1m${k}"]\n`,
+    "after a \\e ANSI code": (k) => `echo -e "\\e[32m${k}"\n`,
+    "after a \\033 ANSI code": (k) => `printf "\\033[0m${k}"\n`,
+    "after an octal quote": (k) => `printf 'KEY=\\042${k}\\042'\n`,
+    "after an octal apostrophe": (k) => `$'\\047${k}\\047'\n`,
+    "after a double percent-encoding": (k) => `?q=key%253D${k}\n`,
   };
   for (const [name, key] of Object.entries(KEYS)) {
     for (const [where, wrap] of Object.entries(contexts)) {
@@ -67,6 +78,28 @@ describe("sk- keys: real keys still report after every left context", () => {
     const decoy = "risk" + "-" + fill(30);
     expect(names(`${decoy} ${LEGACY}`)).toEqual(["OpenAI API key (legacy format)"]);
     expect(names(`${decoy}-${LEGACY}`)).toEqual(["OpenAI API key (legacy format)"]);
+  });
+
+  it("a glued match cannot run on across a real key next to it", () => {
+    const key = SK + "proj-" + fill(40);
+    expect(names(`helpdesk-admin-dashboard-config-${key}`)).toEqual(["OpenAI API key"]);
+    expect(names(`ask-${key}`)).toEqual(["OpenAI API key"]);
+  });
+
+  it("glued runs stay linear (CPU time)", async () => {
+    const { cpuMs } = await import("./fixtures/cpu-time.js");
+    const t = (n) => cpuMs(() => findSecretsInText(("xsk-proj-" + "a".repeat(3)).repeat(n)));
+    t(1000);
+    const small = Math.max(t(20_000), 5);
+    expect(t(80_000)).toBeLessThan(small * 12);
+  });
+
+  it("masking for AI mode and agent redaction keeps glued matches (a superset of the scan)", () => {
+    const glued = "ri" + LEGACY;
+    expect(names(glued)).toEqual([]);
+    expect(findSecretsInText(glued, { keepGlued: true }).map((h) => h.name)).toEqual(["OpenAI API key (legacy format)"]);
+    expect(maskSecrets(`x ${glued}\n`).text).not.toContain(LEGACY);
+    expect(redactCommand(`curl -H "X: ab${LEGACY}" https://api.example.com`)).not.toContain(LEGACY);
   });
 
   it("many glued decoys do not fill the per-rule cap ahead of a real key", () => {

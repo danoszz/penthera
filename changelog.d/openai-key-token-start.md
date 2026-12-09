@@ -4,7 +4,10 @@ section: Fixed
   key rules (OpenAI, its legacy format, Anthropic, OpenRouter) now need `sk-`
   to start a token. A letter or digit right before it glues it to a word
   (`risk-`, `task-`, `disk-`), unless it ends an escape (`\n`, `\x22`,
-  `"`) or a percent-encoding (`%22`, `%3D`). Keys after `=`, `:`,
+  `\u0022`, `\042`), a percent-encoding (`%22`, `%3D`, `%253D`) or a
+  terminal color code (`\e[32m`). Masking before a model sees text, and in
+  agent commands, still hides glued matches, so it hides at least what it hid
+  before. Keys after `=`, `:`,
   quotes, backticks, `Bearer `, a line start, a URL parameter, a dash or an
   underscore still report. The scanner now agrees with the output scrubber,
   which already skipped glued matches. The internal audit's accepted entry for

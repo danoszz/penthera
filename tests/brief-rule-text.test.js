@@ -47,6 +47,13 @@ describe("each code pattern maps to its own line", () => {
     expect(plainWords(f({ pattern: "toString" }))).toBeNull();
   });
 
+  it("a rule id or category named like an Object property gets no line", () => {
+    for (const k of ["constructor", "toString", "__proto__", "hasOwnProperty"]) {
+      expect(plainWords({ rule: k, category: "x", title: "t" }), k).toBeNull();
+      expect(plainWords({ category: k, title: "t" }), k).toBeNull();
+    }
+  });
+
   it("the CORS wildcard says CORS, not eval", () => {
     const cors = plainWords(f({ pattern: "cors-wildcard", severity: "medium" }));
     expect(cors.why).toMatch(/website/);
