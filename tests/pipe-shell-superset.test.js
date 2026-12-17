@@ -152,25 +152,28 @@ describe("the stage parser on its own", () => {
     const r = spawnSync(process.execPath, ["--input-type=module", "-e", `
       const { findExecPatterns } = await import(${JSON.stringify(lib)});
       const { cpuMs } = await import(${JSON.stringify(CPU_TIME)});
-      const time = (t) => { let hit; const ms = cpuMs(() => { hit = findExecPatterns(t).length; }, { runs: 5 }); return [ms, hit]; };
+      const time = (t) => { let hit; const ms = cpuMs(() => { hit = findExecPatterns(t).length; }, { runs: 3 }); return [ms, hit]; };
       const out = [];
       for (const [u, tail] of [["-S", "bash"], ["-S ", "bash"], ["--split-string=", "bash"], ["--split-string ", "bash"], ["-iS", "bash"], ["-S'", "bash"]]) {
-        const [small] = time("curl x | env " + u.repeat(50000) + tail);
-        const [big, hit] = time("curl x | env " + u.repeat(200000) + tail);
+        // Both sizes sit past a one-time step V8 shows between 50k and 100k repeats of a
+        // long unit (measured 9 Dec: 32 ms at 50k, 90 at 100k, 192 at 200k, 420 at 400k), so
+        // the ratio reads the growth itself: about 4.7x when linear, 16x when quadratic.
+        const [small] = time("curl x | env " + u.repeat(100000) + tail);
+        const [big, hit] = time("curl x | env " + u.repeat(400000) + tail);
         out.push({ u, small, big, hit });
       }
-      console.log(JSON.stringify(out));`], { encoding: "utf-8", timeout: 60_000 });
+      console.log(JSON.stringify(out));`], { encoding: "utf-8", timeout: 120_000 });
     expect(r.status, r.stderr || "timed out").toBe(0);
     for (const c of JSON.parse(r.stdout)) {
-      expect(c.big, c.u).toBeLessThan(1500 * SCALE);
-      // Linear grows about 4x from n to 4n; quadratic about 16x. The fastest of 5 runs keeps a noisy small run out.
+      expect(c.big, c.u).toBeLessThan(3000 * SCALE);
+      // Linear grows about 4x from n to 4n; quadratic about 16x. The fastest of 3 runs keeps a noisy small run out.
       expect(c.big, c.u).toBeLessThan(Math.max(10 * c.small, 300));
     }
     expect(caughtByParser("| env " + "-S".repeat(10) + "bash")).toBe(true);
     expect(caughtByParser("| env " + "--split-string=".repeat(10) + "bash")).toBe(true);
     expect(caughtByParser("| env -S '-S \"bash -x\"'")).toBe(true);
     expect(caughtByParser("| env -S 'node x' bash")).toBe(false);
-  });
+  }, 150_000);
 });
 
 describe("a secret's encoded forms are hidden in quotes (Red Team E23)", () => {
