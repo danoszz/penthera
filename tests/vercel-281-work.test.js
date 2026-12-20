@@ -9,6 +9,7 @@
  * 7. nested exported object literals were re-split, uncharged
  */
 import { describe, it, expect } from "vitest";
+import { cpuNow } from "./fixtures/cpu-time.js";
 import { mkdtempSync, mkdirSync, writeFileSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -27,7 +28,7 @@ const libRepo = (code) => {
   writeFileSync(join(d, "index.js"), HEAD + code);
   return d;
 };
-const ms = async (fn) => { const s = performance.now(); const r = await fn(); return [performance.now() - s, r]; };
+const ms = async (fn) => { const s = cpuNow(); const r = await fn(); return [cpuNow() - s, r]; };
 /** Time at n and 4n; linear work grows about 4x, quadratic about 16x. */
 async function linear(gen, n) {
   await scanRepo(libRepo(gen(64))); // warm up
@@ -60,7 +61,7 @@ describe("work stays linear on crafted library files", () => {
 });
 
 describe("6: an unclosed regex class is not rescanned per slash", () => {
-  const t = (n) => { const s = performance.now(); lexJs("( /[a ".repeat(n), null, { stringLineSeps: true }); return performance.now() - s; };
+  const t = (n) => { const s = cpuNow(); lexJs("( /[a ".repeat(n), null, { stringLineSeps: true }); return cpuNow() - s; };
   it("stays linear", () => {
     t(1000);
     const a = best3(t, 20_000), b = best3(t, 80_000);
@@ -82,7 +83,7 @@ describe("3: exported functions nested in default parameters", () => {
 describe("9: nested object literals in server code are split once", () => {
   const t = (n) => {
     const src = 'const cp = require("child_process");\n' + Array.from({ length: n }, (_, i) => `v${i} = { k${i}: cp.exec, a: `).join("") + "1" + " }".repeat(n) + ";\n";
-    const s = performance.now(); findSinks(src); return performance.now() - s;
+    const s = cpuNow(); findSinks(src); return cpuNow() - s;
   };
   it("stays linear", () => {
     t(500);
@@ -98,7 +99,7 @@ describe("9: nested object literals in server code are split once", () => {
 
 describe("6: pipes only the prose pass marks are read with the prose reading", () => {
   const unit = "a\\'b'c|";
-  const t = (n) => { const s = performance.now(); firstShellPipe(unit.repeat(n)); return performance.now() - s; };
+  const t = (n) => { const s = cpuNow(); firstShellPipe(unit.repeat(n)); return cpuNow() - s; };
   it("stays linear on escaped and intra-word apostrophes", () => {
     t(500);
     const a = best3(t, 4000), b = best3(t, 16000);
@@ -139,7 +140,7 @@ describe("agents: linked skills are read once, unread entries noted in linear ti
     for (let i = 0; i < n; i++) { mkdirSync(join(sk, `s${i}`)); symlinkSync(mode === "linked" ? "../real/SKILL.md" : "missing", join(sk, `s${i}/SKILL.md`)); }
     return d;
   };
-  const run = async (d) => { const s = performance.now(); const r = await scanAgents(d, { home: false, pin: false }); return [performance.now() - s, r]; };
+  const run = async (d) => { const s = cpuNow(); const r = await scanAgents(d, { home: false, pin: false }); return [cpuNow() - s, r]; };
   it("3,000 links to one large SKILL.md: one read and parse, every folder kept", async () => {
     const [ms] = await run(skillRepo(3000, "linked"));
     expect(ms).toBeLessThan(5000);
@@ -178,7 +179,7 @@ describe("agents: linked skills are read once, unread entries noted in linear ti
 // rescanned every "/" to the line end; the test-account check lexed huge files.
 describe("Mythos: escaped slashes, huge files, CRLF", () => {
   it("one long line of `/\\` lexes in linear time, read as before", () => {
-    const t = (n) => { const s = performance.now(); lexJs("/\\".repeat(n)); return performance.now() - s; };
+    const t = (n) => { const s = cpuNow(); lexJs("/\\".repeat(n)); return cpuNow() - s; };
     t(1000);
     const a = best3(t, 64 * 1024), b = best3(t, 256 * 1024);
     expect(b / Math.max(a, 20)).toBeLessThan(9);
@@ -192,7 +193,7 @@ describe("Mythos: escaped slashes, huge files, CRLF", () => {
   // (81 s at 512 KiB). Failed scans now mark the (position, in-class) pairs
   // they passed, and a later scan stops at a marked pair.
   it("one long line of `[/]` lexes in linear time, read as before", async () => {
-    const t = (n) => { const s = performance.now(); lexJs("[/]".repeat(n)); return performance.now() - s; };
+    const t = (n) => { const s = cpuNow(); lexJs("[/]".repeat(n)); return cpuNow() - s; };
     t(1000);
     const a = best3(t, 64 * 1024), b = best3(t, 256 * 1024);
     expect(b / Math.max(a, 20)).toBeLessThan(9);
@@ -201,7 +202,7 @@ describe("Mythos: escaped slashes, huge files, CRLF", () => {
     expect(lexJs('x = [/a/, /[/]/g]; y = a / [1][0] / 2; "[/]"').code).toBe('x = [/ /, /   /g]; y = a / [1][0] / 2; "   "');
     // The deps scan reaches the lexer through jsLineBreaks on a lone CR.
     const { scanSource } = await import("../lib/deps/capabilities.js");
-    const d = (n) => { const s = performance.now(); scanSource("[/]".repeat(n) + "\r" + "x", "p/index.js"); return performance.now() - s; };
+    const d = (n) => { const s = cpuNow(); scanSource("[/]".repeat(n) + "\r" + "x", "p/index.js"); return cpuNow() - s; };
     const c = best3(d, 32 * 1024), e = best3(d, 128 * 1024);
     expect(e / Math.max(c, 20)).toBeLessThan(9);
     expect(e).toBeLessThan(3000);

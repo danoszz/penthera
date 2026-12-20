@@ -1,3 +1,4 @@
+import { cpuNow } from "./fixtures/cpu-time.js";
 import { describe, it, expect } from "vitest";
 import { createHash } from "node:crypto";
 import { mkdtempSync, readFileSync, writeFileSync, existsSync, readdirSync, mkdirSync, symlinkSync, lstatSync } from "node:fs";
@@ -352,9 +353,9 @@ describe("card model: safe to post", () => {
   });
 
   it("a megabyte-long repo-controlled title is cleaned in bounded time", () => {
-    const t0 = performance.now();
+    const t0 = cpuNow();
     const out = publicText(`MCP server "${"a.".repeat(500_000)}" runs npx`, 90);
-    expect(performance.now() - t0).toBeLessThan(500);
+    expect(cpuNow() - t0).toBeLessThan(500);
     expect(out.length).toBeLessThanOrEqual(90);
   });
 

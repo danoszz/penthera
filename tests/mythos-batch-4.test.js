@@ -2,13 +2,14 @@
  * Mythos deep assessment for 2.5 (12 Nov 2026), batch 4: shared source and sink
  * tables (A4, A6), and the sink scan on route files. Every snippet is inert text.
  */
+import { cpuNow } from "./fixtures/cpu-time.js";
 import { describe, it, expect } from "vitest";
 import { findSinks } from "../lib/whitebox/code-sinks.js";
 import { RISK_RE } from "../lib/whitebox/frameworks.js";
 
 const CP = 'import { exec, execSync } from "child_process";\n';
 const tainted = (src) => findSinks(src).some((h) => h.tainted);
-const ms = (fn) => { const t = performance.now(); fn(); return performance.now() - t; };
+const ms = (fn) => { const t = cpuNow(); fn(); return cpuNow() - t; };
 
 describe("A4: the Web Request API and Server Action arguments are request data", () => {
   const cases = {

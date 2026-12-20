@@ -2,6 +2,7 @@
  * E20-R2 regressions, one per review finding. `http.request` and `https.request`
  * are replaced in this file, so https, redirects and failures run with no socket.
  */
+import { cpuNow } from "./fixtures/cpu-time.js";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -241,10 +242,10 @@ describe("redirects and origins", () => {
 
 describe("robots.txt reading", () => {
   it("B1: a line of stars costs nothing, and globs still match", async () => {
-    const started = performance.now();
+    const started = cpuNow();
     expect(robotsVerdict(`User-agent: *\nDisallow: /${"*".repeat(40)}Z\n`, `/${"a".repeat(1500)}`)).toBe("allowed");
     expect(robotsVerdict(`User-agent: *\nDisallow: /${"*a".repeat(5000)}Z\n`, `/${"a".repeat(100_000)}`)).toBe("allowed");
-    expect(performance.now() - started).toBeLessThan(200);
+    expect(cpuNow() - started).toBeLessThan(200);
     expect(globMatch("/a*c", "/abc")).toBe(true);
     expect(globMatch("/a*c", "/abd")).toBe(false);
     expect(globMatch("/a*c$", "/abcd")).toBe(false);
@@ -526,7 +527,7 @@ describe("what reaches the disk", () => {
     expect(pageExcerpt("<body>hi<!-- secret").text).toBe("hi");
   });
   it("S3: long hostile input stays quick", () => {
-    const start = performance.now();
+    const start = cpuNow();
     for (const body of ["a1-_".repeat(400_000), "<".repeat(1_000_000), "<!--".repeat(300_000), "<script ".repeat(200_000), "1 ".repeat(800_000), `${"a".repeat(1_000_000)}@`]) {
       pageExcerpt(body);
       scrub(body);
@@ -534,7 +535,7 @@ describe("what reaches the disk", () => {
       classify({ status: 403, body });
     }
     traitsOf("<a ".repeat(400_000));
-    expect(performance.now() - start).toBeLessThan(3000);
+    expect(cpuNow() - start).toBeLessThan(3000);
   });
   const rec = { status: "ok", httpStatus: 200, checks: [], counters: { requests: 3, bytes: 1, redirects: 0 }, hops: ["a.org"], evidence: { class: { label: "candidate-page", rule: "status" }, classRegistered: { label: "page" }, cookieNames: [], headerNames: [], others: [], pageExcerpt: { title: "t", text: "x" }, values: {} }, dns: { listed: { dmarcRecord: "" } } };
   it("stops the run on a miss, and scans what DNS stored, header names and cookie names", () => {
