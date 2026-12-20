@@ -4,7 +4,6 @@
  * the command word, -S is read without splicing, the Red Team E23 wrappers,
  * encoded secrets in quotes, and `penthera fix` keeping incomplete state.
  */
-import { cpuScale } from "./fixtures/cpu-time.js";
 import { describe, it, expect } from "vitest";
 import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -18,7 +17,6 @@ import { redactCommand } from "../lib/agents/redact.js";
 // 1,691 ms of wall clock for 210 ms of work (25 Nov), while a quadratic pass still takes minutes.
 const CPU_TIME = resolve("tests/fixtures/cpu-time.js");
 // Absolute limits were set on the maintainer\'s Mac; a slower CI CPU scales them (ratios stay as they are).
-const SCALE = cpuScale();
 
 const tmp = () => mkdtempSync(join(tmpdir(), "penthera-pipe-"));
 const put = (d, rel, text) => { mkdirSync(dirname(join(d, rel)), { recursive: true }); writeFileSync(join(d, rel), text); };
@@ -165,7 +163,7 @@ describe("the stage parser on its own", () => {
       console.log(JSON.stringify(out));`], { encoding: "utf-8", timeout: 120_000 });
     expect(r.status, r.stderr || "timed out").toBe(0);
     for (const c of JSON.parse(r.stdout)) {
-      expect(c.big, c.u).toBeLessThan(3000 * SCALE);
+      expect(c.big, c.u).toBeLessThan(3000);
       // Linear grows about 4x from n to 4n; quadratic about 16x. The fastest of 3 runs keeps a noisy small run out.
       expect(c.big, c.u).toBeLessThan(Math.max(10 * c.small, 300));
     }

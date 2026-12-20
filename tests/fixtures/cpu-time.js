@@ -1,3 +1,14 @@
+function rawCpuMs(fn, runs) {
+  let best = Infinity;
+  for (let i = 0; i < runs; i++) {
+    const start = process.cpuUsage();
+    fn();
+    const { user, system } = process.cpuUsage(start);
+    best = Math.min(best, (user + system) / 1000);
+  }
+  return best;
+}
+
 /**
  * CPU time spent running `fn`, in milliseconds.
  *
@@ -12,16 +23,12 @@
  * `runs` above 1 the fastest run counts: background work drops out, while real
  * backtracking is slow on every run. (CI, 2026-10-25: 1500.2 ms against a
  * 1500 ms budget for a function that takes 1 to 3 ms.)
+ *
+ * The result is in the maintainer's Mac's milliseconds: divided by `cpuScale()`.
  */
 export function cpuMs(fn, { runs = 1 } = {}) {
-  let best = Infinity;
-  for (let i = 0; i < runs; i++) {
-    const start = process.cpuUsage();
-    fn();
-    const { user, system } = process.cpuUsage(start);
-    best = Math.min(best, (user + system) / 1000);
-  }
-  return best;
+  const scale = cpuScale(); // measured before the clock starts, once per process
+  return rawCpuMs(fn, runs) / scale;
 }
 
 /**
@@ -31,25 +38,33 @@ export function cpuMs(fn, { runs = 1 } = {}) {
  * `cpuMs(fn, { runs })` when you can wrap the work in a function.
  */
 export function cpuNow() {
+  const scale = cpuScale(); // measured before the reading, once per process
   const { user, system } = process.cpuUsage();
-  return (user + system) / 1000;
+  return (user + system) / 1000 / scale;
 }
 
 /**
  * How much slower this machine's CPU is than the one the absolute limits were
  * set on, as a factor of at least 1. CPU time removes waiting, not slow cores:
  * a GitHub runner did the same linear work in 5.3 s that takes about 1 s on the
- * maintainer's Mac (9 Dec 2026). Multiply an absolute "under N ms" limit by this
- * factor; leave doubling ratios alone, since they compare the machine with itself.
- * The reference work is fixed string scanning, the same kind the scanners do.
+ * maintainer's Mac (9 Dec 2026), and a 1000 ms limit failed at 1033 ms (20 Dec).
+ * `cpuMs` and `cpuNow` already divide by this factor, so their milliseconds are
+ * the maintainer's Mac's and every "under N ms" limit holds on any machine;
+ * doubling ratios are unchanged. Never multiply a limit by it again.
+ * Measured once per process, on fixed string scanning, the same kind of work
+ * the scanners do. Never below 1, so a fast machine is held to the same limits.
  */
 export const REFERENCE_MS = 47; // measured on the maintainer's Mac, 9 Dec 2026
+let measured;
 export function cpuScale() {
-  const text = "const { a } = b; curl x | env -S bash\n".repeat(40000);
-  const ms = cpuMs(() => {
-    let n = 0;
-    for (let i = 0; i < 30; i++) n += (text.match(/[{}|]/g) || []).length + text.split("\n").length;
-    return n;
-  }, { runs: 5 });
-  return Math.max(1, ms / REFERENCE_MS);
+  if (measured === undefined) {
+    const text = "const { a } = b; curl x | env -S bash\n".repeat(40000);
+    const ms = rawCpuMs(() => {
+      let n = 0;
+      for (let i = 0; i < 30; i++) n += (text.match(/[{}|]/g) || []).length + text.split("\n").length;
+      return n;
+    }, 5);
+    measured = Math.max(1, ms / REFERENCE_MS);
+  }
+  return measured;
 }
