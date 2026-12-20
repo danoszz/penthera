@@ -12,6 +12,7 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
+const CPU_TIME = resolve("tests/fixtures/cpu-time.js"); // the children measure CPU time, not wall-clock time
 import { findSinks, taintedNames } from "../lib/whitebox/code-sinks.js";
 import { parameterTaint } from "../lib/whitebox/library.js";
 
@@ -67,8 +68,9 @@ describe("app mode: request data is followed with no length or round cap", () =>
         "reverse chain": Array.from({ length: 300000 }, (_, i) => "v" + i + " = v" + (i + 1) + ";").join("\\n") + "\\nv300000 = req.body;",
         "open braces": "const {".repeat(N / 7),
       };
+      const { cpuNow } = await import(${JSON.stringify(CPU_TIME)});
       const out = {};
-      for (const [k, t] of Object.entries(cases)) { const s = performance.now(); const n = taintedNames(t).size; out[k] = { ms: performance.now() - s, n }; }
+      for (const [k, t] of Object.entries(cases)) { const s = cpuNow(); const n = taintedNames(t).size; out[k] = { ms: cpuNow() - s, n }; }
       console.log(JSON.stringify(out));`], { encoding: "utf-8", timeout: 120_000, maxBuffer: 1 << 24 });
     expect(r.status, r.stderr || "timed out").toBe(0);
     const out = JSON.parse(r.stdout);
@@ -136,12 +138,13 @@ describe("library mode: no silent caps; past the budget the file is incomplete",
         "for-of": "exports.run = (cmd) => {\\n" + "for (const {a} of b) c;\\n".repeat(N / 25) + "cp.exec(cmd); };",
         "blank lines": "exports.run = (cmd) => { const c = cmd" + "\\n".repeat(N - 200) + "; cp.exec(c); };",
       };
+      const { cpuNow } = await import(${JSON.stringify(CPU_TIME)});
       const out = {};
-      for (const [k, t] of Object.entries(cases)) { const s = performance.now(); findSinks(CP + t, { library: true, onIncomplete: () => {} }); out[k] = performance.now() - s; }
+      for (const [k, t] of Object.entries(cases)) { const s = cpuNow(); findSinks(CP + t, { library: true, onIncomplete: () => {} }); out[k] = cpuNow() - s; }
       console.log(JSON.stringify(out));`], { encoding: "utf-8", timeout: 180_000, maxBuffer: 1 << 24 });
     expect(r.status, r.stderr || "timed out").toBe(0);
     for (const [k, ms] of Object.entries(JSON.parse(r.stdout))) expect(ms, k).toBeLessThan(10_000);
-  }, 120_000);
+  }, 190_000); // the child has 180 s
 
   it.skipIf(!hasMain("lib/whitebox/library.js"))("differential against main: every name main's parameterTaint finds is found (3,000 seeded bodies)", async () => {
     const main = await fromMain("lib/whitebox/library.js");
@@ -194,12 +197,13 @@ describe("library mode: functions are found whatever the length of their types a
       const N = 4 * 1024 * 1024;
       const cases = { "():": "():".repeat(N / 3), "nested arrows": "a => ".repeat(N / 5) + "1", "typed arrows": "(a): T => ".repeat(N / 10) + "1",
         "ternaries": "x = " + "f(a) ? g(b) : ".repeat(N / 14) + "1;", "long return type": "export function r(c): " + "A|".repeat(N / 2) + "B { cp.exec(c); }" };
+      const { cpuNow } = await import(${JSON.stringify(CPU_TIME)});
       const out = {};
-      for (const [k, t] of Object.entries(cases)) { const s = performance.now(); findSinks(CP + t, { library: true, onIncomplete: () => {} }); out[k] = performance.now() - s; }
+      for (const [k, t] of Object.entries(cases)) { const s = cpuNow(); findSinks(CP + t, { library: true, onIncomplete: () => {} }); out[k] = cpuNow() - s; }
       console.log(JSON.stringify(out));`], { encoding: "utf-8", timeout: 180_000, maxBuffer: 1 << 24 });
     expect(r.status, r.stderr || "timed out").toBe(0);
     for (const [k, ms] of Object.entries(JSON.parse(r.stdout))) expect(ms, k).toBeLessThan(10_000);
-  }, 120_000);
+  }, 190_000); // the child has 180 s
 
   it.skipIf(!hasMain("lib/whitebox/library.js"))("differential against main: every function main's functionRanges finds is found (3,000 seeded texts)", async () => {
     const main = await fromMain("lib/whitebox/library.js");

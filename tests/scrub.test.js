@@ -6,6 +6,7 @@
  *
  * The keys are built from parts at run time, so this file holds none whole.
  */
+import { cpuNow } from "./fixtures/cpu-time.js";
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { mkdtempSync, readFileSync, readdirSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -143,10 +144,10 @@ describe("scrubSecrets", () => {
   });
 
   it("is linear on a long run of JWT-like text", () => {
-    const t0 = performance.now();
+    const t0 = cpuNow();
     scrubSecrets("eyJ".repeat(300_000));
     scrubSecrets(`eyJ${"a".repeat(500_000)}.eyJ${"b".repeat(500_000)}`);
-    expect(performance.now() - t0).toBeLessThan(2000);
+    expect(cpuNow() - t0).toBeLessThan(2000);
   });
 });
 

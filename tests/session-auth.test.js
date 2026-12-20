@@ -4,6 +4,7 @@
  * never silent), linear time on crafted input by the doubling method, and a
  * run through scanRepo. Offline: temp folders only.
  */
+import { cpuMs, cpuNow } from "./fixtures/cpu-time.js";
 import { describe, it, expect, afterAll } from "vitest";
 import { mkdtempSync, mkdirSync, writeFileSync, symlinkSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -284,9 +285,9 @@ describe("session and login checks: bypass checklist cases", () => {
   });
   it("row 20: nested calls that reread each other end as incomplete, quickly", () => {
     const src = `import session from "express-session";\n${"session({ a: ".repeat(20000)}`;
-    const t = Date.now();
+    const t = cpuNow();
     expect(sessionAuthHits(src).incomplete).toBe(true);
-    expect(Date.now() - t).toBeLessThan(5000);
+    expect(cpuNow() - t).toBeLessThan(5000);
   });
 });
 
@@ -301,9 +302,7 @@ describe("session and login checks stay linear on crafted input", () => {
     const ms = (n) => {
       const src = gen(n);
       run(src);
-      let best = Infinity;
-      for (let k = 0; k < 7; k++) { const s = process.hrtime.bigint(); run(src); best = Math.min(best, Number(process.hrtime.bigint() - s) / 1e6); }
-      return best;
+      return cpuMs(() => run(src), { runs: 7 });
     };
     const small = Math.max(ms(16000), 1);
     return ms(128000) / small;

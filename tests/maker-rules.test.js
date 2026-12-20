@@ -195,7 +195,7 @@ describe("server-action-no-auth: one file", () => {
   // not flake under parallel CI.
   it("stays linear on a side-effect import padded with a long comment", () => {
     const gen = (n) => `'use server';\nexport async function act(id){ await db.delete(id); }\nimport /*${"x".repeat(n)}*/ "some-module";\n`;
-    const ms = (n) => { const s = process.hrtime.bigint(); for (let k = 0; k < 3; k++) uncheckedActions(gen(n)); return Number(process.hrtime.bigint() - s) / 1e6; };
+    const ms = (n) => { const src = gen(n); uncheckedActions(src); return cpuMs(() => { for (let k = 0; k < 3; k++) uncheckedActions(src); }, { runs: 5 }); };
     const small = Math.max(ms(8000), 0.5);
     const big = ms(64000); // 8x the size; linear is ~8x, the old path never returned
     expect(big / small, `grew ${(big / small).toFixed(1)}x over 8x the input`).toBeLessThan(24);
@@ -302,7 +302,7 @@ describe("maker checks: an unreadable file is named, not a crash", () => {
 // by the doubling method so they don't flake under parallel CI.
 describe("maker checks stay linear on crafted input", () => {
   const grows = (gen, run) => {
-    const ms = (n) => { const src = gen(n); run(src); const s = process.hrtime.bigint(); for (let k = 0; k < 3; k++) run(src); return Number(process.hrtime.bigint() - s) / 1e6; };
+    const ms = (n) => { const src = gen(n); run(src); return cpuMs(() => { for (let k = 0; k < 3; k++) run(src); }, { runs: 5 }); };
     const small = Math.max(ms(4000), 0.5);
     return ms(32000) / small; // 8x the input; linear is ~8x
   };
