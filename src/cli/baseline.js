@@ -2,7 +2,7 @@
  * Compare scan findings against a previous JSON report.
  */
 import { readFileSync } from "node:fs";
-import { fingerprintFinding } from "../../lib/audit-loop.js";
+import { fingerprintFinding, legacyWindowsFinding } from "../../lib/audit-loop.js";
 import { tagSalt, useTagSalt } from "../../lib/secret-tags.js";
 import { scrubDeep } from "../../lib/scrub.js";
 
@@ -73,21 +73,29 @@ export function useBaselineSalt(baselinePath) {
   }
 }
 
-export function compareWithBaseline(currentFindings, baselinePath) {
+export function compareWithBaseline(currentFindings, baselinePath, opts = null) {
   let baseline;
   try {
     baseline = JSON.parse(readFileSync(baselinePath, "utf-8"));
   } catch (e) {
     throw new Error(`Cannot read baseline report: ${baselinePath} (${e.message})`);
   }
-  return compareFindings(currentFindings, baseline, baselinePath);
+  return compareFindings(currentFindings, baseline, baselinePath, opts);
 }
 
 /**
  * The same comparison against a report held in memory (`penthera diff` scans
  * the merge-base itself). `label` is what stats.path names.
+ *
+ * On Windows a baseline written before secret paths used forward slashes holds
+ * `src\config.js` where this run has `src/config.js`. A finding the baseline
+ * lacks under its own key is looked up under that older one too
+ * (legacyWindowsFinding), so it is compared with its own earlier entry, by the
+ * same severity, count and value checks, instead of showing as one new and one
+ * resolved. `platform` is a parameter for the tests.
  */
-export function compareFindings(currentFindings, baseline, label = null) {
+export function compareFindings(currentFindings, baseline, label = null, opts = null) {
+  const platform = opts?.platform ?? process.platform;
   const prev = baseline?.findings || [];
   // Tags compare only when both runs used one salt; else the masked value and count decide, as before.
   const tagged = typeof baseline.secretTagSalt === "string" && baseline.secretTagSalt === tagSalt();
@@ -112,13 +120,34 @@ export function compareFindings(currentFindings, baseline, label = null) {
   // secret scrubber (lib/scrub.js), so this run's findings are keyed through it too.
   const viewOf = new Map((currentFindings || []).map((f) => [f, scrubDeep(f)]));
   const keyOf = (f) => findingKey(viewOf.get(f) || f);
+  // The key the baseline's writer gave this finding, when that was another one.
+  // When a baseline holds a finding under both keys, the new one decides and
+  // the older entry is not listed as resolved: the finding is still there.
+  const oldKeys = new Map();
+  const oldKeyOf = (f) => {
+    if (!oldKeys.has(f)) {
+      const old = legacyWindowsFinding(f, platform);
+      oldKeys.set(f, old ? findingKey(scrubDeep(old)) : null);
+    }
+    return oldKeys.get(f);
+  };
+  const beforeOf = (f) => {
+    const b = before.get(keyOf(f));
+    if (b) return b;
+    const oldKey = oldKeyOf(f);
+    return oldKey === null ? undefined : before.get(oldKey);
+  };
   const currKeys = new Set((currentFindings || []).map(keyOf));
+  for (const f of currentFindings || []) {
+    const oldKey = oldKeyOf(f);
+    if (oldKey !== null) currKeys.add(oldKey);
+  }
 
   // New: a key the baseline lacks, a severity above the baseline's for that
   // key (a low that became critical is not "unchanged"), or a secret or sink
   // finding that now holds more than it did.
   const isNew = (f) => {
-    const b = before.get(keyOf(f));
+    const b = beforeOf(f);
     if (!b) return true;
     if (rank(f.severity) < b.rank) return true;
     const s = sitesOf(viewOf.get(f) || f);
