@@ -123,8 +123,10 @@ describe("the verdict line names what it does not cover", () => {
     expect(gap("logo.svg", "<svg><script>eval(1)</script></svg>")).toContain("1 SVG file");
     expect(gap("deploy", "#!/bin/sh\neval $1")).toContain("(`deploy`)");
     const slow = Date.now();
-    put("index.html", "<script".repeat(140_000));
-    buildCoverage(dir, {});
+    for (const part of ["<script", "<script src=x>", "<script src=x></scrip", "<script src=x type=importmap></script>"]) {
+      put("index.html", part.repeat(Math.floor(1_000_000 / part.length)));
+      buildCoverage(dir, {});
+    }
     expect(Date.now() - slow).toBeLessThan(2_000);
   });
 
