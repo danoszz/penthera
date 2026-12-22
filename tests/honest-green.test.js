@@ -53,7 +53,7 @@ describe("UTF-16 files", () => {
   }
 
   it("reads a normal file once", () => {
-    expect(secretReadings(Buffer.from("plain é text"))).toEqual(["plain é text"]);
+    expect([...secretReadings(Buffer.from("plain é text"))]).toEqual(["plain é text"]);
     expect(isUtf16(Buffer.from("plain"))).toBe(false);
     expect(isUtf16(Buffer.from("a\0bc"))).toBe(false); // one NUL in a normal file
     expect(isUtf16(Buffer.alloc(0))).toBe(false);
@@ -79,7 +79,13 @@ describe("the verdict line names what it does not cover", () => {
     put("index.js", "console.log(1);");
     const r = run(["--repo", "."]);
     expect(r.status).toBe(0);
-    expect(r.head).toMatch(/^\*\*Penthera: Nothing to fix.*, but the code in 1 PHP file \(search\.php\) was not checked\.\*\*/);
+    expect(r.head).toMatch(/^\*\*Penthera: Nothing to fix.*, but the code in 1 PHP file \(`search\.php`\) was not checked\.\*\*/);
+  });
+
+  it("keeps a hostile file name inside its own code span", () => {
+    put("a`**](x) Nothing to fix.php", "<?php");
+    put("index.js", "console.log(1);");
+    expect(run(["--repo", "."]).head).toContain("the code in 1 PHP file (`a**](x) Nothing to fix.php`) was not checked.** 0 problems");
   });
 
   it("names it under Review too, when the run passes", () => {
@@ -87,7 +93,7 @@ describe("the verdict line names what it does not cover", () => {
     put("package-lock.json", JSON.stringify({ name: "x", version: "1.0.0", lockfileVersion: 3, packages: { "": { name: "x", version: "1.0.0", dependencies: { a: "1.0.0" } }, "node_modules/a": { version: "1.0.0", integrity: "sha512-AAAA" } } }));
     const r = run(["."]);
     expect(r.status).toBe(0);
-    expect(r.head).toMatch(/^\*\*Penthera: Review\. The code in 1 PHP file \(search\.php\) was not checked\.\*\*/);
+    expect(r.head).toMatch(/^\*\*Penthera: Review\. The code in 1 PHP file \(`search\.php`\) was not checked\.\*\*/);
   });
 
   it("says a code-only scan did not check packages and AI setup, when the project has them", () => {
@@ -143,9 +149,8 @@ describe("penthera <folder>", () => {
 
   it("tells a folder from a site", () => {
     mkdirSync(join(dir, "app"));
-    const cwd = process.cwd();
     expect(folderFromArg(dir)).toEqual({ path: dir });
-    expect(folderFromArg(".")).toEqual({ path: cwd });
+    expect(folderFromArg(".")).toEqual({ path: "." }); // as typed: it is shown in the next command
     for (const site of ["example.com", "localhost:3000", "https://example.com", "agnets", ""]) expect(folderFromArg(site)).toBeNull();
     expect(folderFromArg("./nope-not-here").error).toMatch(/No folder/);
     expect(run(["app"]).head).toMatch(/Nothing to assess/);

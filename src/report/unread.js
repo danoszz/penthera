@@ -4,6 +4,7 @@
  * it clean. Every surface says these same words.
  */
 import { uncheckedDeps } from "../../lib/deps/report.js";
+import { cleanText } from "../mcp/results.js";
 
 export const SITE_NOT_READ = "We couldn't see your site.";
 const NO_CLAIM = "so this says nothing about it, good or bad.";
@@ -71,9 +72,11 @@ export function gapsOf(results, { paths = true } = {}) {
   const out = [];
   for (const r of all) {
     const u = r.coverage?.unreadCode;
-    if (u?.count) {
-      const names = u.languages.length > 2 ? "" : `${u.languages.map((l) => l.language).join(" and ")} `;
-      const where = paths && u.paths?.length ? ` (${u.paths[0]}${u.count > 1 ? `, and ${u.count - 1} more` : ""})` : "";
+    if (Number.isInteger(u?.count) && u.count > 0) {
+      // Text from the repo, or from a report file: held to what a language name is, and a path to its own code span.
+      const languages = (u.languages || []).map((l) => String(l.language).replace(/[^\w#+ ]/g, "").slice(0, 20));
+      const names = languages.length > 2 ? "" : `${languages.join(" and ")} `;
+      const where = paths && u.paths?.length ? ` (\`${cleanText(String(u.paths[0]).replaceAll("`", ""), 100)}\`${u.count > 1 ? `, and ${u.count - 1} more` : ""})` : "";
       out.push(`the code in ${u.count} ${names}${u.count === 1 ? "file" : "files"}${where}`);
     }
     for (const n of r.coverage?.notRun || []) {

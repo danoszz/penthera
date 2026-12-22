@@ -1,6 +1,5 @@
 import { statSync } from "node:fs";
 import { isIP } from "node:net";
-import { resolve } from "node:path";
 import { isPublicIp } from "../../lib/net/ip.js";
 import { trimEndChars } from "../../lib/linear-text.js";
 
@@ -30,7 +29,7 @@ export function folderFromArg(arg) {
   if (!raw || (!pathLike && (/^[a-z][a-z0-9+.-]*:\/\//i.test(raw) || HOST_LIKE.test(raw)))) return null;
   let isFolder = false;
   try { isFolder = statSync(raw).isDirectory(); } catch { /* not there */ }
-  if (isFolder) return { path: resolve(raw) };
+  if (isFolder) return { path: raw };
   return pathLike ? { error: `No folder at ${raw}.` } : null;
 }
 

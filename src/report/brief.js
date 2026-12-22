@@ -472,10 +472,12 @@ function dedupeNext(list) {
 
 /** "Nothing to fix now, but your packages were not checked." or "Review. Your packages were not checked." */
 function verdictLine(b) {
-  const tail = gapsText(b.gaps);
-  if (!tail || b.verdict !== VERDICTS.review) return `${b.verdict}${tail}.`;
+  // The gaps are built in unread.js, with every name held inside a code span: escaping them again would show.
+  const tail = clip(gapsText(b.gaps), 320);
+  const verdict = fit(b.verdict, 120);
+  if (!tail || b.verdict !== VERDICTS.review) return `${verdict}${tail}.`;
   const gap = tail.slice(", but ".length);
-  return `${b.verdict}. ${gap[0].toUpperCase()}${gap.slice(1)}.`;
+  return `${verdict}. ${gap[0].toUpperCase()}${gap.slice(1)}.`;
 }
 
 const MODE_NAMES = { url: "live URL", repo: "repo", deps: "dependencies", agents: "agent config" };
@@ -625,7 +627,7 @@ export function formatBrief(raw, { footer = false, full = null, budget = BRIEF_B
   // Each row: its section, its rank (0 is never dropped) and its text, in display order.
   const rows = [];
   const add = (sec, rank, line) => rows.push({ sec, rank, line });
-  add("head", 0, `**Penthera: ${fit(verdictLine(b), 300)}** ${parts.join(", ")}.${scanned}`);
+  add("head", 0, `**Penthera: ${verdictLine(b)}** ${parts.join(", ")}.${scanned}`);
   if (b.exit_reason) add("head", 0, fit(b.exit_reason, LEN.reason));
   if (b.first) {
     const where = b.first.where ? ` (${fitCode(b.first.where, LEN.path)})` : "";
