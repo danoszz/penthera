@@ -56,12 +56,18 @@ export function mergeResults(results) {
   return merged;
 }
 
-/** The repo scan's ledger, without the checks this run did as well under "not run". */
+/**
+ * The repo scan's ledger, without the checks this run did as well under "not run". One that
+ * ran at the root only stays, for the nested projects it did not open.
+ */
 function coverageOf(results) {
   const coverage = results.find((r) => r.coverage)?.coverage;
   if (!coverage) return null;
   const ran = new Set(results.map((r) => r.mode));
-  return { ...coverage, notRun: (coverage.notRun || []).filter((n) => !ran.has(n.id)) };
+  const notRun = (coverage.notRun || [])
+    .map((n) => (ran.has(n.id) ? { ...n, nestedOnly: true, command: n.command.replace("<path>", "<folder>") } : n))
+    .filter((n) => !n.nestedOnly || n.nested?.length);
+  return { ...coverage, notRun };
 }
 
 function mergeEndpoints(results) {

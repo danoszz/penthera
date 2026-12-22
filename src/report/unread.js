@@ -60,6 +60,13 @@ export function nothingClaim(result) {
 
 const list = (parts) => (parts.length < 2 ? parts.join("") : `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}`);
 
+/** The project folder a nested lockfile or AI settings file belongs to: "apps/web/.claude/settings.json" is in "apps/web". */
+function projectOf(rel, id) {
+  const dirs = rel.split("/").slice(0, -1);
+  const at = id === "agents" ? dirs.findIndex((d) => /^\.(?:claude|cursor|codex|gemini|agents|windsurf|claude-plugin|github)$/i.test(d)) : -1;
+  return (at > 0 ? dirs.slice(0, at) : dirs).join("/") || ".";
+}
+
 /**
  * What a passing run left unchecked although the project has it, as short
  * phrases for the verdict line: code in a language no rule reads, packages, AI
@@ -81,10 +88,16 @@ export function gapsOf(results, { paths = true } = {}) {
       out.push(`the code in ${u.count} ${names}${u.count === 1 ? "file" : "files"}${where}`);
     }
     for (const n of r.coverage?.notRun || []) {
-      if (n.present && !modes.has(n.id)) out.push(n.id === "deps" ? "your packages" : "your AI tool setup");
+      const what = n.id === "deps" ? "packages" : "AI tool setup";
+      if (n.nestedOnly) {
+        // A project inside the project, with its own lockfile or .claude folder: only the root was checked.
+        const dirs = [...new Set((n.nested || []).map((rel) => projectOf(String(rel), n.id)))];
+        if (dirs.length) out.push(`the ${what} in ${paths ? `\`${cleanText(dirs[0].replaceAll("`", ""), 100)}\`${dirs.length > 1 ? ` and ${dirs.length - 1} more ${dirs.length === 2 ? "folder" : "folders"}` : ""}` : `${dirs.length} nested ${dirs.length === 1 ? "folder" : "folders"}`}`);
+      } else if (n.present && !modes.has(n.id)) out.push(`your ${what}`);
     }
-    // Settings with broken JSON pass (the tool may not load them either), but nothing in them was read.
-    const broken = [...new Set((r.findings || []).filter((f) => f.templateId === "agents/config-unparsed" && f.url !== LOCK_FILENAME).map((f) => String(f.url || "")))];
+    // Settings with broken JSON pass (the tool may not load them either), but nothing in them was
+    // read. The same goes for a tool Penthera has no rules for; alone, `penthera agents` lists those.
+    const broken = [...new Set((r.findings || []).filter((f) => f.templateId === "agents/config-unparsed" && f.url !== LOCK_FILENAME).map((f) => String(f.url || "")).concat(modes.size > 1 ? (r.agents?.notRead || []).map(String) : []))];
     if (broken.length) {
       const where = paths ? ` in \`${cleanText(broken[0].replaceAll("`", ""), 100)}\`${broken.length > 1 ? ` and ${broken.length - 1} more` : ""}` : "";
       out.push(`the AI tool settings${where}`);
@@ -99,6 +112,6 @@ export function gapsOf(results, { paths = true } = {}) {
 /** The gaps as the end of a verdict sentence, or "" when there are none. */
 export function gapsText(gaps) {
   if (!gaps?.length) return "";
-  const one = gaps.length === 1 && !/^(?:your packages$|the AI tool settings)/.test(gaps[0]);
+  const one = gaps.length === 1 && !/^(?:your packages$|the packages in |the AI tool settings)/.test(gaps[0]);
   return `, but ${list(gaps)} ${one ? "was" : "were"} not checked`;
 }

@@ -8,6 +8,7 @@ import { existsSync, realpathSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { resolveLicensePolicy } from "./deps.js";
 import { uncheckedDeps } from "../../lib/deps/report.js";
+import { readRepoFile } from "../../lib/fs-safe.js";
 
 // Lockfiles and manifests the package check does not read.
 const OTHER_PACKAGES = ["yarn.lock", "pnpm-lock.yaml", "bun.lock", "bun.lockb", "package.json", "pyproject.toml", "Pipfile"];
@@ -41,6 +42,42 @@ async function scanPackages(root, { onPhase }) {
   } catch (e) {
     return failedPart("deps", "Packages", e);
   }
+}
+
+const MANIFEST_ONLY = /(?:^|\/)(?:package\.json|pyproject\.toml|Pipfile)$/;
+
+/**
+ * The dependency files below the root that the root check really leaves out: a
+ * workspace is in the root's lockfile, and a package.json that names no
+ * packages (`{"type": "module"}`) has nothing to check.
+ * @param {string} root
+ * @param {string[]} nested repo-relative paths (lib/coverage.js)
+ */
+export function uncoveredPackages(root, nested) {
+  const read = (rel) => { try { return readRepoFile(join(root, rel), { root, maxBytes: 64 * 1024 * 1024 }); } catch { return null; } };
+  let workspaces = null;
+  let uv = null;
+  const inRootLock = (dir) => {
+    if (!workspaces) {
+      workspaces = new Set();
+      for (const f of ["package-lock.json", "npm-shrinkwrap.json"]) {
+        if (!existsSync(join(root, f))) continue;
+        try { workspaces = new Set(Object.keys(JSON.parse(read(f)).packages || {})); } catch { /* broken: the check itself says so */ }
+        break;
+      }
+      uv = existsSync(join(root, "uv.lock")) ? read("uv.lock") || "" : "";
+    }
+    return workspaces.has(dir) || uv.includes(`editable = "${dir}"`) || uv.includes(`virtual = "${dir}"`);
+  };
+  return nested.filter((rel) => {
+    if (!MANIFEST_ONLY.test(rel)) return true;
+    if (inRootLock(rel.split("/").slice(0, -1).join("/"))) return false;
+    if (!rel.endsWith("package.json")) return true;
+    try {
+      const pkg = JSON.parse(read(rel));
+      return ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"].some((k) => pkg?.[k] && Object.keys(pkg[k]).length);
+    } catch { return true; }
+  });
 }
 
 async function scanAiSetup(root, { onPhase }) {

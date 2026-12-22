@@ -134,7 +134,9 @@ penthera init --yes --dry-run
 
 Without a terminal, answers can be piped in. When none come, as when a coding
 agent runs the command, a dry run shows the defaults after 2 seconds, and a
-real run stops after 10 with exit 2 and changes nothing.
+real run stops after 10 with exit 2 and changes nothing. Once an answer has
+come, each next one may take a minute; if the input never ends, a real run stops
+the same way instead of guessing the rest.
 
 `penthera --yes` and `penthera --dry-run` (no other arguments) are the same as
 `penthera init --yes` and `penthera init --dry-run`.

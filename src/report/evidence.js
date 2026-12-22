@@ -14,7 +14,7 @@ import {
   readFileSync, mkdirSync, existsSync, readdirSync, lstatSync, mkdtempSync, realpathSync, renameSync, rmdirSync,
   rmSync, chmodSync, openSync, writeSync, closeSync, fstatSync, readSync, constants as FS,
 } from "node:fs";
-import { join, resolve, relative, sep, dirname, basename } from "node:path";
+import { join, resolve, relative, sep, dirname, basename, isAbsolute } from "node:path";
 import { homedir } from "node:os";
 import { createGit } from "../agent/git.js";
 
@@ -85,15 +85,18 @@ const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
  * A function that takes this machine's folders out of a text, so a bundle can
  * be shared: the scanned folder becomes its own name, the folder you are in
  * `.`, your home folder `~`. Paths inside the project stay readable.
+ * `argv`: a full path given on the command line outside those keeps its file
+ * name only. A one-word folder (`/app`, as in a container) stays: it says
+ * nothing about anyone, and `/app/login` may be a route.
  */
-export function localPathHider({ repo = null, cwd = process.cwd(), home = homedir() } = {}) {
+export function localPathHider({ repo = null, cwd = process.cwd(), home = homedir(), argv = [] } = {}) {
   const pairs = [];
   const add = (dir, to) => {
     if (!dir) return;
     const forms = new Set([resolve(dir)]);
     try { forms.add(realpathSync(dir)); } catch { /* gone: its name is enough */ }
     for (const f of forms) {
-      if (dirname(f) === f) continue; // the root of a drive hides nothing
+      if (dirname(f) === f || (dirname(dirname(f)) === dirname(f) && to !== "~")) continue;
       // Windows paths also appear with / and, in JSON, with doubled backslashes.
       for (const form of new Set([f, f.split(sep).join("/"), JSON.stringify(f).slice(1, -1)])) pairs.push([form, to]);
     }
@@ -101,13 +104,18 @@ export function localPathHider({ repo = null, cwd = process.cwd(), home = homedi
   if (repo) add(repo, basename(resolve(repo)));
   add(cwd, ".");
   add(home, "~");
+  for (const a of argv) {
+    const value = String(a).replace(/^--[\w-]+=/, "");
+    const known = [repo, cwd, home].filter(Boolean).some((d) => { const r = relative(resolve(d), resolve(value)); return r === "" || !(r === ".." || r.startsWith(`..${sep}`) || isAbsolute(r)); });
+    if (isAbsolute(value) && !known) add(dirname(resolve(value)), "[local folder]");
+  }
   // The longest first: the project is usually inside the home folder.
   pairs.sort((a, b) => b[0].length - a[0].length);
   if (!pairs.length) return (s) => s;
   const to = new Map();
   for (const [from, name] of pairs) if (!to.has(from)) to.set(from, name);
-  const re = new RegExp(`(?<![\\w.-])(?:${[...to.keys()].map(escapeRe).join("|")})(?![\\w-]|\\.\\w)`, "g");
-  return (s) => String(s).replace(re, (m) => to.get(m));
+  const re = new RegExp(`(?:\\bfile://)?(?<![\\w.-])(?:${[...to.keys()].map(escapeRe).join("|")})(?![\\w-]|\\.\\w)`, "g");
+  return (s) => String(s).replace(re, (m) => to.get(m.replace(/^file:\/\//, "")));
 }
 
 function quote(a) {
@@ -203,7 +211,7 @@ export function writeEvidenceBundle(dir, artifacts, meta) {
 
 function buildBundle(root, artifacts, meta) {
   const entries = [];
-  const hide = localPathHider({ repo: meta.repo });
+  const hide = localPathHider({ repo: meta.repo, argv: meta.argv || [] });
   for (const a of artifacts) {
     const buf = Buffer.isBuffer(a.content) ? a.content : Buffer.from(hide(a.content), "utf-8");
     const file = join(root, ...a.path.split("/"));

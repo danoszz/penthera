@@ -589,7 +589,7 @@ export async function runInit(argv, { version = pkg.version } = {}) {
   if (!auto) {
     const { answered } = await initPrompt({ idleMs: dry ? DRY_IDLE_MS : IDLE_MS });
     if (!answered && !dry) {
-      printError("No answers came, and there is no terminal to ask in. Run `penthera init --yes` for the safe defaults, or `penthera init --dry-run` to see them first.");
+      printError("The answers did not come, or the input never ended, and there is no terminal to ask in. Nothing was changed. Run `penthera init --yes` for the safe defaults, or `penthera init --dry-run` to see them first.");
       return 2;
     }
   }

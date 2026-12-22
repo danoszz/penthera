@@ -2,14 +2,14 @@
  * A passing run says what it did not check. Each case here gave a clean first
  * line in 2.5.0 while something was missed or skipped (the drill of 22 Dec 2026).
  */
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync, realpathSync, readFileSync, readdirSync } from "node:fs";
 import { spawn, spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join, dirname, basename } from "node:path";
 import { fileURLToPath } from "node:url";
 import { scanSecrets } from "../lib/whitebox/secrets.js";
-import { secretReadings, isUtf16 } from "../lib/text-encoding.js";
+import { secretReadings, isUtf16, MAX_UTF16_BYTES } from "../lib/text-encoding.js";
 import { scanAgents } from "../lib/agents/index.js";
 import { folderFromArg } from "../src/utils/url.js";
 import { localPathHider, redactArgv } from "../src/report/evidence.js";
@@ -51,6 +51,16 @@ describe("UTF-16 files", () => {
       expect(hits[0].lines).toBeUndefined();
     });
   }
+
+  it("names a very large one instead of using the memory, and still reads it as UTF-8", () => {
+    const buf = Buffer.alloc(MAX_UTF16_BYTES + 2, 0x20);
+    buf[100] = 0;
+    buf.write(`\nexport const key = "${KEY}";\n`, 200);
+    put("big.ts", buf);
+    const refused = [];
+    expect(scanSecrets(dir, { refused }).filter((f) => /stripe/i.test(f.title))).toHaveLength(1);
+    expect(refused.map((r) => r.reason)).toEqual([expect.stringMatching(/UTF-16 text or NUL bytes/)]);
+  });
 
   it("reads a normal file once", () => {
     expect([...secretReadings(Buffer.from("plain é text"))]).toEqual(["plain é text"]);
@@ -96,6 +106,18 @@ describe("the verdict line names what it does not cover", () => {
     expect(r.head).toMatch(/^\*\*Penthera: Review\. The code in 1 PHP file \(`search\.php`\) and the code of your packages \(not installed\) were not checked\.\*\*/);
   });
 
+  it("names code in file types outside the usual languages, and pages with a script of their own", () => {
+    put("index.js", "console.log(1);");
+    const gap = (name, body) => { put(name, body); const h = run(["--repo", "."]).head; rmSync(join(dir, name)); return h; };
+    for (const name of ["a.phtml", "App.vue", "p.svelte", "run.sh", "x.jsp", "a.pl"]) expect(gap(name, "eval $1"), name).toContain(`\`${name}\``);
+    expect(gap("index.html", "<h1>x</h1><script>eval(location.hash)</script>")).toContain("the code in 1 HTML file (`index.html`)");
+    for (const html of ["<h1>x</h1>", '<script src="/a.js"></script>', '<script type="application/ld+json">{"a":1}</script>']) expect(gap("index.html", html), html).not.toMatch(/HTML/);
+    const slow = Date.now();
+    put("index.html", "<script".repeat(140_000));
+    run(["--repo", "."]);
+    expect(Date.now() - slow).toBeLessThan(10_000);
+  });
+
   it("says a code-only scan did not check packages and AI setup, when the project has them", () => {
     put("index.js", "console.log(1);");
     expect(run(["--repo", "."]).head).not.toMatch(/but /);
@@ -119,6 +141,21 @@ describe("penthera <folder>", () => {
     expect(j.findings.some((f) => /hook/i.test(`${f.title} ${f.rule}`) && ["high", "critical"].includes(f.severity))).toBe(true);
     expect(j.coverage.notRun).toEqual([]);
     expect(j.target).not.toMatch(/ \+ /);
+  });
+
+  it("names a project inside the project that the root check does not open", () => {
+    const lock = (packages = {}) => JSON.stringify({ name: "x", version: "1.0.0", lockfileVersion: 3, packages: { "": { name: "x", version: "1.0.0" }, ...packages } });
+    put("index.js", "console.log(1);");
+    put("package-lock.json", lock({ "packages/ui": { version: "1.0.0" } }));
+    put("packages/ui/package.json", '{"name":"ui","dependencies":{"a":"1"}}'); // a workspace: in the root lockfile
+    put("esm/package.json", '{"type":"module"}'); // names no packages
+    expect(run(["."]).head).not.toMatch(/not checked/);
+    put("apps/api/package-lock.json", lock());
+    put("apps/web/.claude/settings.json", HOOK);
+    const r = run(["."]);
+    expect(r.head).toMatch(/but the packages in `apps\/api` and the AI tool setup in `apps\/web` were not checked\.\*\*/);
+    put("tools/package.json", '{"dependencies":{"a":"1"}}');
+    expect(run(["."]).head).toMatch(/the packages in `apps\/api` and 1 more folder/);
   });
 
   it("runs the same agent rules as penthera agents, with the same ids", () => {
@@ -186,6 +223,11 @@ describe("the evidence bundle holds no local paths", () => {
     if (process.platform === "win32") return;
     const hide = localPathHider({ repo: "/w/me/shop", cwd: "/w/me", home: "/w" });
     expect(hide("/w/me/shop/src/a.js /w/me/shop2/a.js /w/x /w/me")).toBe("shop/src/a.js ./shop2/a.js ~/x .");
+    expect(hide("file:///w/me/shop/a.js")).toBe("shop/a.js");
+    // A container's /app is also a route.
+    expect(localPathHider({ repo: "/app", cwd: "/app", home: "/w" })("POST /app/login")).toBe("POST /app/login");
+    const out = localPathHider({ repo: "/w/me/shop", cwd: "/w/me", home: "/w", argv: ["-o", "/srv/jan/out/r.json", "--sarif=/srv/jan/ci/r.sarif", "/w/me/shop/sub/r.json"] });
+    expect(out("/srv/jan/out/r.json /srv/jan/ci/r.sarif /w/me/shop/sub/r.json")).toBe("[local folder]/r.json [local folder]/r.sarif shop/sub/r.json");
     expect(hide("https://site.example/w/me/shop")).toBe("https://site.example/w/me/shop");
     expect(basename("/w/me/shop")).toBe("shop");
   });
@@ -212,5 +254,23 @@ describe("the wizard without a terminal", () => {
     const silent = new PassThrough();
     expect(await initPrompt({ input: silent, idleMs: 20 })).toEqual({ answered: false });
     closePrompt();
+  });
+
+  it("waits for a slow answer, and never guesses the rest when the input stays open", async () => {
+    vi.resetModules();
+    const fresh = await import("../src/cli/prompt.js");
+    const slow = new PassThrough();
+    slow.write("n\n");
+    setTimeout(() => slow.end("n\n"), 80);
+    expect(await fresh.initPrompt({ input: slow, idleMs: 20, restMs: 5_000 })).toEqual({ answered: true });
+    expect([await fresh.ask(""), await fresh.ask("")]).toEqual(["n", "n"]);
+  });
+
+  it("does not call a half-finished input answered", async () => {
+    vi.resetModules();
+    const fresh = await import("../src/cli/prompt.js");
+    const open = new PassThrough();
+    open.write("n\n");
+    expect(await fresh.initPrompt({ input: open, idleMs: 20, restMs: 30 })).toEqual({ answered: false });
   });
 });

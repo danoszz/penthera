@@ -66,6 +66,21 @@ describe("answerQuestionnaire", () => {
     ]) expect(one(q, r), q).toMatchObject({ answer: HUMAN, reason: expect.any(String) });
   });
 
+  it("drafts only a question whose every word it knows", () => {
+    const r = readinessWith(ALL_YES);
+    for (const q of [
+      "Is multi-factor authentication enforced for admin accounts?", "Do you test your backups?", "Is sensitive data encrypted at rest?",
+      "Do you have an incident response plan?", "Do you assess your suppliers' security?", "Do you have an information security policy?",
+      "Do you have a process for patching vulnerabilities?", "Do you have access control in place?", "Have you performed a risk assessment?",
+    ]) expect(one(q, r).answer, q).toBe("Yes");
+    for (const q of [
+      "Are backups stored unencrypted?", "Is MFA optional for users?", "Do you have a SOC 2 Type II report covering access control?",
+      "Do you patch critical vulnerabilities within 24 hours?", "Is your application tested by a third-party security firm?", "Is a VAPT report available?",
+      "Do you encrypt customer data?", "Do you encrypt data?", "Do you have vulnerabilities?", "Do you have reported vulnerabilities in your software?",
+      "Do you have suppliers?", "Do you share admin accounts?", "Is MFA disabled for admin accounts?", "Are backups tested regularly?", "Do you have a security incident?",
+    ]) expect(one(q, r).answer, q).toBe(HUMAN);
+  });
+
   it("needs an answer to every part of a question", () => {
     const q = "Do you encrypt your backups?";
     expect(one(q, readinessWith({ c1: { answer: "yes" } })).answer).toBe(HUMAN);
