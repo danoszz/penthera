@@ -4,6 +4,7 @@
  * it clean. Every surface says these same words.
  */
 import { uncheckedDeps } from "../../lib/deps/report.js";
+import { LOCK_FILENAME } from "../../lib/agents/lock.js";
 import { cleanText } from "../mcp/results.js";
 
 export const SITE_NOT_READ = "We couldn't see your site.";
@@ -82,6 +83,15 @@ export function gapsOf(results, { paths = true } = {}) {
     for (const n of r.coverage?.notRun || []) {
       if (n.present && !modes.has(n.id)) out.push(n.id === "deps" ? "your packages" : "your AI tool setup");
     }
+    // Settings with broken JSON pass (the tool may not load them either), but nothing in them was read.
+    const broken = [...new Set((r.findings || []).filter((f) => f.templateId === "agents/config-unparsed" && f.url !== LOCK_FILENAME).map((f) => String(f.url || "")))];
+    if (broken.length) {
+      const where = paths ? ` in \`${cleanText(broken[0].replaceAll("`", ""), 100)}\`${broken.length > 1 ? ` and ${broken.length - 1} more` : ""}` : "";
+      out.push(`the AI tool settings${where}`);
+    }
+    // Beside other checks. On its own, `penthera deps` already says "Nothing to assess" here.
+    const missing = modes.size > 1 && r.deps ? uncheckedDeps(r.deps) : null;
+    if (missing) out.push(missing.none ? "the code of your packages (not installed)" : `the code of ${missing.missing} of ${missing.total} packages (not installed)`);
   }
   return [...new Set(out)];
 }
@@ -89,6 +99,6 @@ export function gapsOf(results, { paths = true } = {}) {
 /** The gaps as the end of a verdict sentence, or "" when there are none. */
 export function gapsText(gaps) {
   if (!gaps?.length) return "";
-  const one = gaps.length === 1 && !/^your packages$/.test(gaps[0]);
+  const one = gaps.length === 1 && !/^(?:your packages$|the AI tool settings)/.test(gaps[0]);
   return `, but ${list(gaps)} ${one ? "was" : "were"} not checked`;
 }

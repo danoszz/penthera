@@ -32,6 +32,8 @@ Nothing to fix now, but the code in 1 PHP file (search.php) and your packages we
   language gets the secret scan only, so the verdict names it.
 - `--repo` reads code only. When the project also has packages or AI tool
   setup, the verdict says they were not checked. `penthera .` checks all three.
+- Packages that are not installed have no code to read, and AI settings with
+  broken JSON cannot be read. The verdict names both.
 - A folder is `.`, `./app`, a full path or the name of a folder here. A name
   that reads as a site (`example.com`) is a site; write `./example.com` for the
   folder.

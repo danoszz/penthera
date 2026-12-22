@@ -93,7 +93,7 @@ describe("the verdict line names what it does not cover", () => {
     put("package-lock.json", JSON.stringify({ name: "x", version: "1.0.0", lockfileVersion: 3, packages: { "": { name: "x", version: "1.0.0", dependencies: { a: "1.0.0" } }, "node_modules/a": { version: "1.0.0", integrity: "sha512-AAAA" } } }));
     const r = run(["."]);
     expect(r.status).toBe(0);
-    expect(r.head).toMatch(/^\*\*Penthera: Review\. The code in 1 PHP file \(`search\.php`\) was not checked\.\*\*/);
+    expect(r.head).toMatch(/^\*\*Penthera: Review\. The code in 1 PHP file \(`search\.php`\) and the code of your packages \(not installed\) were not checked\.\*\*/);
   });
 
   it("says a code-only scan did not check packages and AI setup, when the project has them", () => {
@@ -125,6 +125,14 @@ describe("penthera <folder>", () => {
     put(".claude/settings.json", HOOK);
     const ids = (args) => JSON.parse(run(args).stdout).findings.filter((f) => f.severity !== "info").map((f) => `${f.rule}|${f.url}`).sort();
     expect(ids([".", "--json"])).toEqual(ids(["agents", ".", "--json"]));
+  });
+
+  it("names AI settings it could not parse", () => {
+    put("index.js", "console.log(1);");
+    put(".claude/settings.json", `${HOOK.slice(0, -3)},,}`);
+    const r = run(["."]);
+    expect(r.status).toBe(0);
+    expect(r.head).toMatch(/The AI tool settings in `\.claude\/settings\.json` were not checked\.\*\*/);
   });
 
   it("says so when the project's packages are in a lockfile it does not read", () => {
