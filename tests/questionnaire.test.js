@@ -1,18 +1,19 @@
 /**
- * Customer-questionnaire answerer: parse, keyword->measure mapping, honest
- * NEEDS HUMAN INPUT for anything unmapped.
+ * Customer-questionnaire answerer: a draft only where the owner already answered
+ * the same thing, never from a scan alone, and NEEDS HUMAN INPUT for the rest.
  */
 import { describe, it, expect } from "vitest";
 import { parseQuestionnaire, answerQuestionnaire, formatQuestionnaireMarkdown } from "../lib/compliance/questionnaire.js";
+import { buildReadiness } from "../lib/compliance/readiness.js";
+import { QUESTIONS } from "../lib/compliance/self-assessment.js";
 
-const readiness = {
-  measures: [
-    { id: "h", title: "Cryptography", status: "met", evidence: [{ source: "scan", method: "probe:tls" }] },
-    { id: "j", title: "MFA & secure comms", status: "gap", evidence: [] },
-    { id: "e", title: "Vulnerability handling", status: "partial", evidence: [{ source: "scan", method: "probe:openapi" }] },
-    { id: "d", title: "Supply chain", status: "met", evidence: [{ source: "self-assessment", answer: "yes" }] },
-  ],
-};
+const NL = { id: "nl", name: "Netherlands", law: "Cbw", authorities: {}, incidentDeadlines: [], penalties: "", disclaimer: "" };
+const HUMAN = "NEEDS HUMAN INPUT";
+/** A scan where every probe ran clean, plus the given self-assessment answers. */
+const readinessWith = (answers = {}, probes = ["tls", "secret-scanning", "code-sinks", "risky-patterns", "runtime-advisories", "trust-boundary", "dependency-scan"]) =>
+  buildReadiness({ executedProbes: probes, findings: [] }, { answers: { answers }, jurisdiction: NL });
+const one = (question, readiness) => answerQuestionnaire([question], readiness).answers[0];
+const ALL_YES = Object.fromEntries(QUESTIONS.map((q) => [q.id, { answer: "yes" }]));
 
 describe("parseQuestionnaire", () => {
   it("strips numbering/bullets, skips blanks and comments", () => {
@@ -22,37 +23,69 @@ describe("parseQuestionnaire", () => {
 });
 
 describe("answerQuestionnaire", () => {
-  it("maps keywords to measures and derives the answer from readiness status", () => {
-    const r = answerQuestionnaire(
-      ["Is all traffic encrypted with TLS?", "Do you enforce MFA?", "Do you run vulnerability scans?", "Do you assess your suppliers?"],
-      readiness,
-    );
-    const byQ = Object.fromEntries(r.answers.map((a) => [a.question, a.answer]));
-    expect(byQ["Is all traffic encrypted with TLS?"]).toBe("Yes");        // h met
-    expect(byQ["Do you enforce MFA?"]).toBe("In progress");               // j gap
-    expect(byQ["Do you run vulnerability scans?"]).toBe("Partial");       // e partial
-    expect(byQ["Do you assess your suppliers?"]).toBe("Yes");             // d met
+  it("drafts from the owner's own answer to the same question, and quotes it", () => {
+    const r = readinessWith({ j1: { answer: "yes" }, c1: { answer: "partial" }, d1: { answer: "yes" }, d2: { answer: "no" }, i2: { answer: "na" } });
+    expect(one("Do you enforce MFA?", r)).toMatchObject({ answer: "Yes", basis: [expect.stringMatching(/You answered "yes" to: Is multi-factor/)] });
+    expect(one("Do you make backups?", r).answer).toBe("Partial");
+    expect(one("Do you assess your suppliers?", r).answer).toBe("No"); // the worst part decides
+    expect(one("Do you keep an asset inventory?", r).answer).toBe("N/A");
   });
 
-  it("marks unmapped questions NEEDS HUMAN INPUT (never guesses)", () => {
-    const r = answerQuestionnaire(["What is your company's favourite colour?"], readiness);
-    expect(r.answers[0].answer).toBe("NEEDS HUMAN INPUT");
-    expect(r.summary.needsHuman).toBe(1);
+  it("never answers from a scan alone, whatever ran clean", () => {
+    const r = readinessWith({});
+    for (const q of [
+      "Is traffic encrypted with TLS?", "Do you run vulnerability scans?", "Do you assess your suppliers?",
+      "Do you have access control in place?", "Do you store API keys in source code?", "Do you follow a secure development process?",
+    ]) expect(one(q, r), q).toMatchObject({ answer: HUMAN });
+    // What the scan did read is listed beside it.
+    expect(one("Is traffic encrypted with TLS?", r).evidence).toContain("scan:probe:tls");
   });
 
-  it("cites evidence for mapped answers", () => {
-    const r = answerQuestionnaire(["Do you use TLS?"], readiness);
-    expect(r.answers[0].evidence).toContain("scan:probe:tls");
+  it("never answers a penetration-test question, also with every answer yes", () => {
+    const r = readinessWith(ALL_YES);
+    for (const q of [
+      "When was your last penetration test?", "Do you perform pentests and patch vulnerabilities?", "Have you had a pen test?",
+      "Is a pen-test done yearly?", "Do you do red teaming on your access control?",
+    ]) {
+      const a = one(q, r);
+      expect(a.answer, q).toBe(HUMAN);
+      expect(a.reason).toMatch(/not a penetration test/);
+      expect(a.evidence).toEqual([]);
+    }
+  });
+
+  it("leaves a question to a person when yes would say too much or the wrong thing", () => {
+    const r = readinessWith(ALL_YES);
+    for (const q of [
+      "Describe your incident response process.", "How often do you patch?", "Who handles supplier reviews?", // details
+      "Have you had a data breach reported in the last year?", "Do you have any unpatched vulnerabilities?", // yes is the bad answer
+      "Is MFA enforced for all employees?", "Are your backups continuously tested?", "Is your access control independently audited?", // more than was asked
+      "Do you use sub-processors?", "Do you have a disaster recovery plan?", // no self-assessment question says this
+      "Do you have MFA and TLS?", // half of it is not covered
+      "What is your company's favourite colour?",
+    ]) expect(one(q, r), q).toMatchObject({ answer: HUMAN, reason: expect.any(String) });
+  });
+
+  it("needs an answer to every part of a question", () => {
+    const q = "Do you encrypt your backups?";
+    expect(one(q, readinessWith({ c1: { answer: "yes" } })).answer).toBe(HUMAN);
+    expect(one(q, readinessWith({ c1: { answer: "yes" }, h1: { answer: "no" } })).answer).toBe("No");
+  });
+
+  it("counts drafted and open questions", () => {
+    expect(answerQuestionnaire(["Do you enforce MFA?", "Favourite colour?"], readinessWith(ALL_YES)).summary).toEqual({ answered: 1, needsHuman: 1 });
   });
 });
 
 describe("formatQuestionnaireMarkdown", () => {
   it("renders a table, a needs-human list, and the review disclaimer", () => {
     const md = formatQuestionnaireMarkdown(
-      answerQuestionnaire(["Do you enforce MFA?", "Favourite colour?"], readiness),
+      answerQuestionnaire(["Do you enforce MFA?", "Favourite colour?"], readinessWith(ALL_YES)),
     );
     expect(md).toMatch(/review every answer before sending/i);
     expect(md).toContain("Draft answer");
     expect(md).toContain("Needs human input");
+    expect(md).toMatch(/not a penetration test/);
+    expect(md).toContain('You answered "yes" to: Is multi-factor');
   });
 });

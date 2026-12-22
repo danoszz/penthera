@@ -82,7 +82,7 @@ Technical evidence toward each measure, based on the probes that ran. Organisati
 | (a) | Risk analysis & information-security policy | Evidence only | - |
 | (b) | Incident handling | Planned | - |
 | (c) | Business continuity, backup & crisis management | Out of scope | - |
-| (d) | Supply-chain security | Tested, gaps found | 1 |
+| (d) | Supply-chain security | Not run this scan | - |
 | (e) | Secure acquisition, development & maintenance; vulnerability handling | Tested, gaps found | 5 |
 | (f) | Assessing the effectiveness of measures | Evidence only | - |
 | (g) | Cyber hygiene & training | Evidence only | - |

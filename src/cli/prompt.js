@@ -18,9 +18,12 @@ function cancelOnEnd() {
 /**
  * Open the prompt. Safe to call again after closePrompt(): piped answers already read are kept.
  * `input` and `onEnd` are for tests; onEnd runs when a terminal's input ends (Ctrl-D).
+ * `idleMs`: stop waiting for piped answers after this long without any. A coding
+ * agent runs commands with an open pipe it never writes to, which hung forever.
+ * @returns {Promise<{ answered: boolean }>} answered: false when nothing came before idleMs
  */
-export async function initPrompt({ input = process.stdin, output = process.stdout, onEnd = cancelOnEnd } = {}) {
-  if (_pipedLines) return;
+export async function initPrompt({ input = process.stdin, output = process.stdout, onEnd = cancelOnEnd, idleMs = 0 } = {}) {
+  if (_pipedLines) return { answered: true };
   if (input.isTTY) {
     const rl = createInterface({ input, output });
     _rl = rl;
@@ -33,10 +36,38 @@ export async function initPrompt({ input = process.stdin, output = process.stdou
       _onEnd();
     });
   } else {
-    const chunks = [];
-    for await (const chunk of input) chunks.push(chunk);
+    const { chunks, ended } = await readPiped(input, idleMs);
     _pipedLines = Buffer.concat(chunks).toString().split("\n").map((l) => l.trim());
+    return { answered: ended || chunks.length > 0 };
   }
+  return { answered: true };
+}
+
+/** Everything piped in, until it ends or, with `idleMs`, nothing more comes for that long. */
+function readPiped(input, idleMs) {
+  return new Promise((done, fail) => {
+    const chunks = [];
+    let timer = null;
+    const stop = (ended) => {
+      clearTimeout(timer);
+      input.off("data", onData);
+      input.off("end", onEnd);
+      input.off("error", onError);
+      if (!ended) input.pause();
+      done({ chunks, ended });
+    };
+    const wait = () => {
+      clearTimeout(timer);
+      if (idleMs) timer = setTimeout(() => stop(false), idleMs);
+    };
+    const onData = (c) => { chunks.push(Buffer.from(c)); wait(); };
+    const onEnd = () => stop(true);
+    const onError = (e) => { clearTimeout(timer); fail(e); };
+    input.on("data", onData);
+    input.once("end", onEnd);
+    input.once("error", onError);
+    wait();
+  });
 }
 
 export function closePrompt() {

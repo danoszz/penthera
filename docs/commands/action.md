@@ -16,9 +16,12 @@ pull requests, a scan step in your own workflow, and the
 - name: "Penthera: your open-source cyber security agent"
   uses: danoszz/penthera@ae386f61cbd2f46de4c3289775bad4173bc8708d # v2.5.0
   with:
-    mode: deps        # deps | agents | scan (scan also needs url:)
+    mode: deps        # all | deps | agents | scan (scan also needs url:)
     fail-on: none     # none | high | critical
 ```
+
+`mode: all` runs `penthera <path>`: your code, packages and AI tool setup in
+one check, from 2.6.0. It has no pull request comment; `mode: deps` has one.
 
 Pin the action to a release commit SHA, not a tag: a tag can be moved, a
 commit cannot. Find the SHA for a release with
@@ -106,7 +109,7 @@ with the step's environment before the action can mask it
 
 Pin the Penthera version, so every run is checked by the same rules, and use
 `--baseline` for counts of what is new, or `--baseline ... -q` to report and
-gate on new findings only. `penthera --repo .`
+gate on new findings only. `penthera .`, `penthera --repo .`
 and `penthera deps` exit 1 on high or critical findings, so either works as a
 gate. `penthera deps` exits 2 when it could not read a dependency input, so
 treat any nonzero exit as a failed check.

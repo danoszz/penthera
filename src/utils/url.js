@@ -1,4 +1,6 @@
+import { statSync } from "node:fs";
 import { isIP } from "node:net";
+import { resolve } from "node:path";
 import { isPublicIp } from "../../lib/net/ip.js";
 import { trimEndChars } from "../../lib/linear-text.js";
 
@@ -13,6 +15,24 @@ export function normalizeBaseUrl(url) {
 
 const HOST_LIKE = /^(?:localhost|\[[0-9a-f:.]+\]|[a-z0-9-]+(?:\.[a-z0-9-]+)+)(?::\d{1,5})?(?:[/?#].*)?$/i;
 const LOCAL_LIKE = /^(?:localhost|127\.|0\.0\.0\.0|\[::1\]|10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.)/i;
+
+const PATH_LIKE = /^(?:\.{1,2}(?:[/\\]|$)|\/|~[/\\]|[a-z]:[/\\])/i;
+
+/**
+ * The project folder a scan's first argument names: `.`, `./app`, `/work/app`
+ * or the bare name of a folder here. Null when it is something else. A name
+ * that reads as a host (`example.com`) stays a site; write `./example.com`.
+ * @returns {{ path: string } | { error: string } | null}
+ */
+export function folderFromArg(arg) {
+  const raw = String(arg || "").trim();
+  const pathLike = PATH_LIKE.test(raw);
+  if (!raw || (!pathLike && (/^[a-z][a-z0-9+.-]*:\/\//i.test(raw) || HOST_LIKE.test(raw)))) return null;
+  let isFolder = false;
+  try { isFolder = statSync(raw).isDirectory(); } catch { /* not there */ }
+  if (isFolder) return { path: resolve(raw) };
+  return pathLike ? { error: `No folder at ${raw}.` } : null;
+}
 
 /**
  * The URL a scan's first argument names, or why it names none. A bare host

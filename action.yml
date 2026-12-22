@@ -7,7 +7,7 @@ branding:
 
 inputs:
   mode:
-    description: "What to run: deps (dependency capability diff), agents (AI agent config audit) or scan (live URL scan)."
+    description: "What to run: all (your code, packages and AI tool setup in one check), deps (dependency capability diff), agents (AI agent config audit) or scan (live URL scan)."
     required: false
     default: deps
   path:
@@ -135,6 +135,14 @@ runs:
             # ${args[@]+...}: an empty array under set -u, also on bash 3.2 (macOS).
             args=(deps "$INPUT_PATH" ${args[@]+"${args[@]}"} --pr-comment "$out/comment.md")
             ;;
+          all)
+            # The CLI takes a bare name as a site or a command, so the path is made to read as one.
+            case "$INPUT_PATH" in
+              /*|./*|../*|.|..) target="$INPUT_PATH" ;;
+              *) target="./$INPUT_PATH" ;;
+            esac
+            args=("$target")
+            ;;
           agents)
             # Penthera has no runtime dependencies, so no mode installs anything.
             args=(agents "$INPUT_PATH")
@@ -147,7 +155,7 @@ runs:
             args=("$INPUT_URL")
             ;;
           *)
-            echo "::error::mode must be deps, agents or scan, got: $INPUT_MODE"
+            echo "::error::mode must be all, deps, agents or scan, got: $INPUT_MODE"
             exit 2
             ;;
         esac
@@ -208,7 +216,7 @@ runs:
       if: steps.run.outputs.incomplete == 'true'
       shell: bash
       run: |
-        echo "::error::Penthera could not read a dependency input, so the scan is incomplete (exit 2). The report and the PR comment name the file."
+        echo "::error::Penthera could not read an input it needed, so the scan is incomplete (exit 2). The report and the PR comment name the file."
         exit 2
 
     - name: Apply fail-on

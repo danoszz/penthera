@@ -65,7 +65,9 @@ penthera https://myapp.com --framework nis2 -o reports/scan.json
 The readiness report combines the scan with a short offline self-assessment
 (the organizational measures a scanner can't test, like policies,
 backups, training and MFA). Every Article 21
-measure is marked `met / partial / gap / n-a`, with proportionality notes, your
+measure is marked `met / partial / gap / n-a`. A scan on its own is at most
+`partial`, because it sees part of a measure: only your own answer makes it
+`met`. The report adds proportionality notes, your
 incident-reporting deadlines, and provenance on every piece of evidence.
 
 ```bash
@@ -84,17 +86,25 @@ Dutch profile exists today.
 
 ### Answer a customer's security questionnaire
 
-Penthera drafts answers to a customer's security questionnaire from evidence you
-already have:
+Penthera drafts answers to a customer's security questionnaire from your own
+self-assessment:
 
 ```bash
 # one question per line, pasted from the customer's form
 penthera https://myapp.com --readiness --assessment assessment.json --questionnaire questions.txt
 ```
 
-Each question is mapped to the Article 21 measure it belongs to and answered
-from the scan and your self-assessment, with the backing evidence cited.
-Anything Penthera can't map is marked `NEEDS HUMAN INPUT` instead of guessed.
+A draft appears only where you already answered the same thing in the
+self-assessment, and it quotes that question, so you can see whether it is the
+one your customer asked. A scan never answers a question by itself; what it
+checked is listed next to it. Everything else is marked `NEEDS HUMAN INPUT`
+with the reason:
+
+- a question about a penetration test. A Penthera scan is not one.
+- a question for details: when, how, who, describe.
+- a question where "yes" is the bad answer, or that says more than you did
+  ("for all employees", "independently audited").
+
 Review every answer before you send it.
 
 ### Policy pack

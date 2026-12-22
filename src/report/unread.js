@@ -24,7 +24,11 @@ export function readNothing(result) {
     const families = result.coverage?.families || [];
     return families.length > 0 && families.every((f) => !f.examined);
   }
-  if (!modes.every((m) => m === "deps" || m === "agents")) return false;
+  // Code, packages and agent config in one run: empty only when each part was.
+  if (modes.includes("repo") && modes.every((m) => ["repo", "deps", "agents"].includes(m))) {
+    const families = result.coverage?.families || [];
+    if (!families.length || families.some((f) => f.examined)) return false;
+  } else if (!modes.every((m) => m === "deps" || m === "agents")) return false;
   const audits = [result.agents && result.agents.grade === null && !result.agents.unparsed, result.deps && uncheckedDeps(result.deps)?.none === true].filter((x) => x !== undefined);
   return audits.length > 0 && audits.every(Boolean);
 }
@@ -50,4 +54,38 @@ export function notRead(result) {
 export function nothingClaim(result) {
   const n = notRead(result);
   return n ? `${n.title} ${n.text}` : null;
+}
+
+const list = (parts) => (parts.length < 2 ? parts.join("") : `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}`);
+
+/**
+ * What a passing run left unchecked although the project has it, as short
+ * phrases for the verdict line: code in a language no rule reads, packages, AI
+ * setup. "Nothing to fix now" may never cover these by silence.
+ * @param {object[]} results
+ * @param {{ paths?: boolean }} [opts] paths: name the files (off for a public card)
+ */
+export function gapsOf(results, { paths = true } = {}) {
+  const all = [results].flat().filter(Boolean);
+  const modes = new Set(all.flatMap((r) => r.modes || [r.mode]).flatMap((m) => String(m).split("+")));
+  const out = [];
+  for (const r of all) {
+    const u = r.coverage?.unreadCode;
+    if (u?.count) {
+      const names = u.languages.length > 2 ? "" : `${u.languages.map((l) => l.language).join(" and ")} `;
+      const where = paths && u.paths?.length ? ` (${u.paths[0]}${u.count > 1 ? `, and ${u.count - 1} more` : ""})` : "";
+      out.push(`the code in ${u.count} ${names}${u.count === 1 ? "file" : "files"}${where}`);
+    }
+    for (const n of r.coverage?.notRun || []) {
+      if (n.present && !modes.has(n.id)) out.push(n.id === "deps" ? "your packages" : "your AI tool setup");
+    }
+  }
+  return [...new Set(out)];
+}
+
+/** The gaps as the end of a verdict sentence, or "" when there are none. */
+export function gapsText(gaps) {
+  if (!gaps?.length) return "";
+  const one = gaps.length === 1 && !/^your packages$/.test(gaps[0]);
+  return `, but ${list(gaps)} ${one ? "was" : "were"} not checked`;
 }

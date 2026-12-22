@@ -139,6 +139,12 @@ describe("action.yml", () => {
       expect(r.stderr).not.toMatch(/ERR_MODULE_NOT_FOUND/);
       expect(r.status).toBe(0);
       expect(existsSync(join(tmp, "out.json"))).toBe(true);
+      // mode: all, a folder: code, packages and agent config, also without node_modules.
+      const all = spawnSync(process.execPath, [join(copy, "bin", "penthera.js"), "./app", "-o", join(tmp, "all.json")], {
+        cwd: tmp, encoding: "utf-8", env: { ...process.env, NO_COLOR: "1", HOME: home, PENTHERA_HOME: join(home, ".penthera") },
+      });
+      expect(all.stderr).not.toMatch(/ERR_MODULE_NOT_FOUND|Cannot find package/);
+      expect(JSON.parse(readFileSync(join(tmp, "all.json"), "utf-8")).modes).toEqual(["repo", "deps", "agents"]);
       // scan mode: an unreachable loopback port fails the scan (exit 2), but never on a missing module.
       const u = spawnSync(process.execPath, [join(copy, "bin", "penthera.js"), "http://127.0.0.1:9", "--offline"], {
         cwd: app, encoding: "utf-8", env: { ...process.env, NO_COLOR: "1", HOME: home, PENTHERA_HOME: join(home, ".penthera") },
@@ -147,6 +153,15 @@ describe("action.yml", () => {
     } finally {
       rmSync(tmp, { recursive: true, force: true });
     }
+  });
+
+  it("mode: all hands the CLI a path, never a word it could read as a site, a command or a flag", () => {
+    const script = action.runs.steps.map((st) => st.run || "").join("\n");
+    const pick = /case "\$INPUT_PATH" in[\s\S]*?esac/.exec(script)?.[0];
+    expect(pick).toBeTruthy();
+    const target = (path) => spawnSync("sh", ["-c", `INPUT_PATH="$1"; ${pick}; printf %s "$target"`, "_", path], { encoding: "utf-8" }).stdout;
+    expect(["app", "example.com", "deps", "--json", ".", "./app", "../app", "/w/app", ".hidden"].map(target))
+      .toEqual(["./app", "./example.com", "./deps", "./--json", ".", "./app", "../app", "/w/app", "./.hidden"]);
   });
 
   it("refuses a base-ref that git could read as an option, and ends options before it (360 review)", () => {

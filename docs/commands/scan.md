@@ -12,12 +12,32 @@ Black-box scans of a running app (localhost, preview, or staging) and white-box 
 
 | Mode | Command | Coverage |
 |------|---------|----------|
+| **Project check** | `penthera .` or `penthera <folder>` | Your code, your packages and your AI tool setup in one run with one verdict: the repo scan, [`penthera deps`](deps.md) and [`penthera agents`](agents.md) together. Offline. From 2.6.0 |
 | **URL scan** | `penthera https://example.com` | TLS (including [post-quantum key exchange](../post-quantum.md)), fingerprinting, endpoint discovery, templates, CORS, cookies, JS CVEs, param discovery, OpenAPI/FastAPI probes, security headers, auth hardening |
 | **Repo scan** | `penthera --repo ./my-app` | API route discovery (Next.js, Express, Hono, Fastify), trust-boundary mapping, hardcoded-secret scanning (including Anthropic, OpenAI, Gemini, Groq, Hugging Face and other AI provider keys), security headers, cookie flags, CORS and login rate limits as your code sets them (the checks [`penthera fix`](fix.md) fixes), your GitHub Actions workflows ([below](#github-actions-workflows)), and a [crypto inventory](../post-quantum.md#your-code) (short RSA keys, SHA-1 signatures, classical key exchange) |
 | **Combined** | `penthera https://staging.app --repo .` | Black-box and white-box in one run |
 | **Interactive** | `penthera` *(no args)* | Setup wizard: detects the project, runs the offline checks, offers the hook and workflow ([init.md](init.md)) |
 | **Machine audit** | `penthera --machine` | macOS checks (keyloggers, persistence, rootkits) |
 | **Dependencies** | `penthera deps` | What each npm or Python package can do (install scripts, shell, network, env, eval, native, obfuscation, `.pth` startup hooks), capability diff on upgrades, typosquats. Offline ([deps.md](deps.md)) |
+
+### What the verdict covers
+
+A passing verdict names what it does not cover, in the same sentence:
+
+```
+Nothing to fix now, but the code in 1 PHP file (search.php) and your packages were not checked.
+```
+
+- Penthera's code rules read JavaScript, TypeScript and Python. Code in another
+  language gets the secret scan only, so the verdict names it.
+- `--repo` reads code only. When the project also has packages or AI tool
+  setup, the verdict says they were not checked. `penthera .` checks all three.
+- A folder is `.`, `./app`, a full path or the name of a folder here. A name
+  that reads as a site (`example.com`) is a site; write `./example.com` for the
+  folder.
+- The secret scan reads files saved as UTF-16 (PowerShell's `>` makes them).
+  The code and agent checks do not: they name the file and the run is
+  incomplete (exit 2). Save it as UTF-8.
 
 Pick a profile, or add individual flags for more depth:
 

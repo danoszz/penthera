@@ -132,6 +132,10 @@ run and write instead of doing it. Combine them for a plan with no prompts:
 penthera init --yes --dry-run
 ```
 
+Without a terminal, answers can be piped in. When none come, as when a coding
+agent runs the command, a dry run shows the defaults after 2 seconds, and a
+real run stops after 10 with exit 2 and changes nothing.
+
 `penthera --yes` and `penthera --dry-run` (no other arguments) are the same as
 `penthera init --yes` and `penthera init --dry-run`.
 
