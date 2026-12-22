@@ -78,6 +78,20 @@
         "title": "Hardcoded password in source",
         "location": "tests/vercel-main-nov10.test.js",
         "reason": "Deliberate fixture: a fake password a test writes to a temp folder (tests/vercel-main-nov10.test.js). Never a real credential."
+      },
+      {
+        "fingerprint": "645902e09635f7a1",
+        "severity": "high",
+        "title": "path-traversal in src/ui/server.js",
+        "location": "src/ui/server.js",
+        "reason": "Not request data: the settings file's path is set when the dashboard starts, never by a request. Another function in this file reuses the name `file` for something looked up from the request URL, and the rule follows names per file."
+      },
+      {
+        "fingerprint": "6dce3cd1180e94d6",
+        "severity": "high",
+        "title": "path-traversal in bench/front-door/acceptance.mjs",
+        "location": "bench/front-door/acceptance.mjs",
+        "reason": "Not request data: a self-test that reads and writes in its own temporary folder. The rule follows names per file, and the same file has a mock server that reads requests. Not in the npm package."
       }
     ],
     "agents": [],
