@@ -557,6 +557,10 @@ export function summaryMarkdown(results, top, ctx) {
   return L.join("\n");
 }
 
+// How long to wait for piped answers when nothing comes. A dry run changes nothing, so it moves on sooner.
+const IDLE_MS = 10_000;
+const DRY_IDLE_MS = 2_000;
+
 /**
  * `penthera init [--yes] [--dry-run]`.
  * @returns {Promise<number>} exit code: 0 done, 2 bad usage
@@ -582,7 +586,13 @@ export async function runInit(argv, { version = pkg.version } = {}) {
   const auto = opts.yes;
   const dry = opts["dry-run"];
   const cwd = process.cwd();
-  if (!auto) await initPrompt();
+  if (!auto) {
+    const { answered } = await initPrompt({ idleMs: dry ? DRY_IDLE_MS : IDLE_MS });
+    if (!answered && !dry) {
+      printError("The answers did not come, or the input never ended, and there is no terminal to ask in. Nothing was changed. Run `penthera init --yes` for the safe defaults, or `penthera init --dry-run` to see them first.");
+      return 2;
+    }
+  }
   const yesNo = (q, def) => (auto ? Promise.resolve(def) : confirm(`  ${cyan(">")} ${q}`, def));
 
   out(logo("set up Penthera in this project: detect, check, set up"));

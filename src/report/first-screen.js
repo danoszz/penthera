@@ -5,7 +5,7 @@
  * next step. Calm when little is found, and it never says the code is safe.
  */
 import { VERDICTS } from "./brief.js";
-import { nothingClaim } from "./unread.js";
+import { nothingClaim, gapsText } from "./unread.js";
 
 const TOP = 3;
 const FAMILY = { secrets: "secrets", routes: "routes and code patterns", "code-sinks": "code-execution sinks", "runtime-pins": "runtime versions" };
@@ -24,6 +24,16 @@ function wrapped(name, parts) {
   }
   if (line) L.push(line);
   return L.map((l, i) => `  ${label(i ? "" : name)}${l}`);
+}
+
+/** A sentence wrapped to the terminal. */
+function sentence(s) {
+  const L = [""];
+  for (const word of s.split(" ")) {
+    if (L.at(-1) && L.at(-1).length + 1 + word.length > WIDTH - 2) L.push(word);
+    else L[L.length - 1] += `${L.at(-1) ? " " : ""}${word}`;
+  }
+  return L.map((l) => `  ${l}`);
 }
 
 function checkedParts(coverage) {
@@ -67,7 +77,9 @@ export function firstScreen(result) {
   if (b.verdict === VERDICTS.fix) {
     L.push(`  Fix now: ${plural(b.act_on.length, "problem")} to act on.`, "", ...itemLines(b.act_on));
   } else if (b.verdict === VERDICTS.check) {
-    L.push(`  Nothing to fix now: ${plural(b.check_first.length, "thing")} to check first.`, "", ...itemLines(b.check_first));
+    const things = `${plural(b.check_first.length, "thing")} to check first`;
+    if (b.gaps?.length) L.push(...sentence(`Nothing to fix now${gapsText(b.gaps)}.`), `  ${things}:`, "", ...itemLines(b.check_first));
+    else L.push(`  Nothing to fix now: ${things}.`, "", ...itemLines(b.check_first));
   } else if (b.verdict === VERDICTS.review && b.act_on.length) {
     L.push(`  Review: ${plural(b.act_on.length, "problem")} to act on.`, "", ...itemLines(b.act_on));
   } else if (b.verdict === VERDICTS.review && b.check_first.length) {
@@ -75,8 +87,9 @@ export function firstScreen(result) {
   } else if (claim) {
     L.push(`  ${claim}`);
   } else {
-    L.push("  Nothing to fix first in what Penthera checked.");
+    L.push(...sentence(b.gaps?.length ? `Nothing to fix in what Penthera checked${gapsText(b.gaps)}.` : "Nothing to fix first in what Penthera checked."));
   }
+  if (b.verdict === VERDICTS.review && b.gaps?.length) L.push(...sentence(`It passes${gapsText(b.gaps)}.`));
   if (b.counts?.noise) L.push(`  ${plural(b.counts.noise, "finding")} look${b.counts.noise === 1 ? "s" : ""} like test or example code; ${b.counts.noise === 1 ? "it's" : "they're"} in the details.`);
 
   L.push("", ...wrapped("Not checked", notCheckedParts(modes)));

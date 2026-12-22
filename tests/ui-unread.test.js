@@ -84,7 +84,7 @@ describe("the dashboard's verdict", () => {
   });
 
   it("is unchanged for a site it read", () => {
-    expect(verdict(base).text).toBe("Nothing open. The last check found no problems.");
+    expect(verdict(base).text).toBe("Nothing open in what the last check read.");
   });
 });
 

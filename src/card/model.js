@@ -9,7 +9,7 @@
  */
 import { basename, resolve } from "node:path";
 import { VERDICTS, bucketOf } from "../report/brief.js";
-import { siteUnread, readNothing } from "../report/unread.js";
+import { siteUnread, readNothing, gapsOf } from "../report/unread.js";
 import { uncheckedDeps } from "../../lib/deps/report.js";
 import { dropLastWord } from "./kit.js";
 import { scrubSecrets, SCRUB_MARGIN } from "../../lib/scrub.js";
@@ -268,6 +268,8 @@ function notCheckedLines(brief, checked, tone, results) {
     if (k.state === "partly") out.push(`${k.name}: ${k.detail}`);
     else if (k.state === "unread" && tone !== "unread") out.push(`${k.name}: not read`);
   }
+  // Code no rule reads: the count and language only, a card never shows a path.
+  for (const g of gapsOf(results, { paths: false })) if (g.startsWith("the code in ")) out.push(publicText(`${g[0].toUpperCase()}${g.slice(1)}: not checked`, 140));
   // Checks that were not part of the run are already rows on the receipt ("NOT RUN").
   // As in the brief: only a repo or live-site run can be mistaken for a check of login and payments.
   const modes = results.flatMap((r) => r.modes || [r.mode]).flatMap((m) => String(m).split("+"));

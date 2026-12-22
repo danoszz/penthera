@@ -14,7 +14,8 @@ import {
   readFileSync, mkdirSync, existsSync, readdirSync, lstatSync, mkdtempSync, realpathSync, renameSync, rmdirSync,
   rmSync, chmodSync, openSync, writeSync, closeSync, fstatSync, readSync, constants as FS,
 } from "node:fs";
-import { join, resolve, relative, sep, dirname, basename } from "node:path";
+import { join, resolve, relative, sep, dirname, basename, isAbsolute } from "node:path";
+import { homedir } from "node:os";
 import { createGit } from "../agent/git.js";
 
 export const SCHEMA = "penthera-evidence/1";
@@ -62,6 +63,12 @@ export function redactArgv(argv) {
     const eq = a.indexOf("=");
     if (a.startsWith("-") && eq > 0 && SECRET_FLAG.test(a.slice(0, eq))) {
       out.push(`${a.slice(0, eq)}=[REDACTED]`);
+    } else if (a === "--sign-key" && i + 1 < argv.length) {
+      // Where a signing key lives is nobody else's business.
+      out.push(a, "[local path]");
+      i++;
+    } else if (a.startsWith("--sign-key=")) {
+      out.push("--sign-key=[local path]");
     } else if (SECRET_FLAG.test(a) && i + 1 < argv.length) {
       out.push(a, "[REDACTED]");
       i++;
@@ -70,6 +77,47 @@ export function redactArgv(argv) {
     }
   }
   return out;
+}
+
+const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/**
+ * A function that takes this machine's folders out of a text, so a bundle can
+ * be shared: the scanned folder becomes its own name, the folder you are in
+ * `.`, your home folder `~`. Paths inside the project stay readable.
+ * `argv`: a full path given on the command line outside those keeps its file
+ * name only. A one-word folder (`/app`, as in a container) stays: it says
+ * nothing about anyone, and `/app/login` may be a route.
+ */
+export function localPathHider({ repo = null, cwd = process.cwd(), home = homedir(), argv = [] } = {}) {
+  const pairs = [];
+  const add = (dir, to) => {
+    if (!dir) return;
+    const forms = new Set([resolve(dir)]);
+    try { forms.add(realpathSync(dir)); } catch { /* gone: its name is enough */ }
+    for (const f of forms) {
+      if (dirname(f) === f || (dirname(dirname(f)) === dirname(f) && to !== "~")) continue;
+      // Windows paths also appear with / and, in JSON, with doubled backslashes.
+      for (const form of new Set([f, f.split(sep).join("/"), JSON.stringify(f).slice(1, -1)])) pairs.push([form, to]);
+    }
+  };
+  if (repo) add(repo, basename(resolve(repo)));
+  add(cwd, ".");
+  add(home, "~");
+  for (const a of argv) {
+    // `-o/srv/x.json`, `--sarif=/srv/x.sarif` and `../elsewhere/base.json` all name a file too.
+    const value = String(a).replace(/^--[\w-]+=/, "").replace(/^-\w(?=[/\\~]|\.\.)/, "");
+    if (value.includes("://") || !/[\\/]/.test(value)) continue;
+    const known = [repo, cwd, home].filter(Boolean).some((d) => { const r = relative(resolve(d), resolve(value)); return r === "" || !(r === ".." || r.startsWith(`..${sep}`) || isAbsolute(r)); });
+    if (!known) add(dirname(resolve(value)), "[local folder]");
+  }
+  // The longest first: the project is usually inside the home folder.
+  pairs.sort((a, b) => b[0].length - a[0].length);
+  if (!pairs.length) return (s) => s;
+  const to = new Map();
+  for (const [from, name] of pairs) if (!to.has(from)) to.set(from, name);
+  const re = new RegExp(`(?:\\bfile://)?(?<![\\w.-])(?:${[...to.keys()].map(escapeRe).join("|")})(?![\\w-]|\\.\\w)`, "g");
+  return (s) => String(s).replace(re, (m) => to.get(m.replace(/^file:\/\//, "")));
 }
 
 function quote(a) {
@@ -165,8 +213,9 @@ export function writeEvidenceBundle(dir, artifacts, meta) {
 
 function buildBundle(root, artifacts, meta) {
   const entries = [];
+  const hide = localPathHider({ repo: meta.repo, argv: meta.argv || [] });
   for (const a of artifacts) {
-    const buf = Buffer.isBuffer(a.content) ? a.content : Buffer.from(String(a.content), "utf-8");
+    const buf = Buffer.isBuffer(a.content) ? a.content : Buffer.from(hide(a.content), "utf-8");
     const file = join(root, ...a.path.split("/"));
     mkdirSync(dirname(file), { recursive: true });
     writeExclusive(file, buf);
@@ -174,7 +223,11 @@ function buildBundle(root, artifacts, meta) {
   }
   entries.sort((x, y) => x.path.localeCompare(y.path));
 
-  const argv = redactArgv(meta.argv || []);
+  // A value glued to its flag (`-o/srv/x.json`) is a path too.
+  const argv = redactArgv(meta.argv || []).map((a) => {
+    const flag = /^-\w(?=[/\\~])/.exec(a)?.[0] || "";
+    return flag + hide(a.slice(flag.length));
+  });
   const signKey = meta.signKey ? resolve(meta.signKey) : null;
   const manifest = {
     schema: SCHEMA,
@@ -182,7 +235,7 @@ function buildBundle(root, artifacts, meta) {
     generated_at: meta.generatedAt,
     command: ["penthera", ...argv].map(quote).join(" "),
     argv,
-    target: meta.target,
+    target: hide(meta.target),
     scan: meta.scan || null,
     git: gitInfo(meta.repo),
     artifacts: entries,

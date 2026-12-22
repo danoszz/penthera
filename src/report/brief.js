@@ -22,7 +22,7 @@ import { mdInline } from "./md-escape.js";
 import { footerLines } from "./footer.js";
 import { exitCodeOf, exitReason, isSevere } from "./exit.js";
 import { hintCommand } from "../utils/invocation.js";
-import { notRead, readNothing, siteUnread, SITE_NOT_READ } from "./unread.js";
+import { notRead, readNothing, siteUnread, SITE_NOT_READ, gapsOf, gapsText } from "./unread.js";
 import { unreachableText } from "./reach.js";
 import { bucketOf, pathOf, plural, problemsText, isHostile } from "./counts.js";
 import { exploitabilityFor, matchLabel } from "../../lib/provenance.js";
@@ -374,7 +374,7 @@ export function buildBrief(results, { reports = [], fixes = null, limits = [], m
 
   const notChecked = [...limits];
   for (const r of list) for (const t of r.giants?.tools || []) if (t.status !== "ran") notChecked.push(`${t.id}: ${t.status}`);
-  for (const r of list) notChecked.push(...coverageLines(r.coverage), ...(r.agents?.notChecked || []).map((l) => text(l, 300)), ...(r.notChecked || []).map((l) => text(l, 300)));
+  for (const r of list) notChecked.push(...(r.notChecked || []).map((l) => text(l, 300)), ...coverageLines(r.coverage), ...(r.agents?.notChecked || []).map((l) => text(l, 300)));
   const next = [];
   if (fixes) {
     const problems = by.act.length + by.check.length;
@@ -390,7 +390,7 @@ export function buildBrief(results, { reports = [], fixes = null, limits = [], m
   // Scans that were not part of this run, unless another result in the brief covers them.
   for (const r of list) {
     for (const n of r.coverage?.notRun || []) {
-      if (!modes.includes(n.id)) next.push({ command: text(notRunCommand(n), 200), why: `${text(n.label, 100)} was not part of this run` });
+      if (!modes.includes(n.id) && !n.unreadable) next.push({ command: text(notRunCommand(n), 200), why: `${text(n.label, 100)} was not part of this run` });
     }
   }
   next.push(...moreNext);
@@ -429,9 +429,13 @@ export function buildBrief(results, { reports = [], fixes = null, limits = [], m
   const onlyCheck = !act.length && check.length && !exitCode && !forbidden.length && !partly && !hidden.length;
   const verdict = actHigh ? VERDICTS.fix : unread ? VERDICTS.unread : onlyCheck ? VERDICTS.check : act.length || check.length || exitCode || forbidden.length || partly ? VERDICTS.review : nothingRead ? VERDICTS.none : quiet;
 
+  // A run that passes says what it does not cover (2.6.0). A failing one already asks for work.
+  const gaps = !exitCode && !unread && verdict !== VERDICTS.fix && verdict !== VERDICTS.none ? gapsOf(list).map((g) => text(g, 200)) : [];
+
   return {
     schema: BRIEF_SCHEMA,
     verdict,
+    ...(gaps.length ? { gaps } : {}),
     // Added in 2.4.0: a stable name for the verdict (fix, review, check, clean, none, unread, suppressed).
     verdict_id: Object.keys(VERDICTS).find((k) => VERDICTS[k] === verdict) || "suppressed",
     exit_code: exitCode,
@@ -464,6 +468,16 @@ export function buildBrief(results, { reports = [], fixes = null, limits = [], m
 function dedupeNext(list) {
   const seen = new Set();
   return list.filter((n) => (seen.has(n.command) ? false : seen.add(n.command)));
+}
+
+/** "Nothing to fix now, but your packages were not checked." or "Review. Your packages were not checked." */
+function verdictLine(b) {
+  // The gaps are built in unread.js, with every name held inside a code span: escaping them again would show.
+  const tail = clip(gapsText(b.gaps), 700);
+  const verdict = fit(b.verdict, 120);
+  if (!tail || b.verdict !== VERDICTS.review) return `${verdict}${tail}.`;
+  const gap = tail.slice(", but ".length);
+  return `${verdict}. ${gap[0].toUpperCase()}${gap.slice(1)}.`;
 }
 
 const MODE_NAMES = { url: "live URL", repo: "repo", deps: "dependencies", agents: "agent config" };
@@ -613,7 +627,7 @@ export function formatBrief(raw, { footer = false, full = null, budget = BRIEF_B
   // Each row: its section, its rank (0 is never dropped) and its text, in display order.
   const rows = [];
   const add = (sec, rank, line) => rows.push({ sec, rank, line });
-  add("head", 0, `**Penthera: ${fit(b.verdict, 120)}.** ${parts.join(", ")}.${scanned}`);
+  add("head", 0, `**Penthera: ${verdictLine(b)}** ${parts.join(", ")}.${scanned}`);
   if (b.exit_reason) add("head", 0, fit(b.exit_reason, LEN.reason));
   if (b.first) {
     const where = b.first.where ? ` (${fitCode(b.first.where, LEN.path)})` : "";
