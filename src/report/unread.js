@@ -60,12 +60,8 @@ export function nothingClaim(result) {
 
 const list = (parts) => (parts.length < 2 ? parts.join("") : `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}`);
 
-/** The project folder a nested lockfile or AI settings file belongs to: "apps/web/.claude/settings.json" is in "apps/web". */
-function projectOf(rel, id) {
-  const dirs = rel.split("/").slice(0, -1);
-  const at = id === "agents" ? dirs.findIndex((d) => /^\.(?:claude|cursor|codex|gemini|agents|windsurf|claude-plugin|github)$/i.test(d)) : -1;
-  return (at > 0 ? dirs.slice(0, at) : dirs).join("/") || ".";
-}
+/** A name from the repo in its own code span, short enough that the sentence around it always fits the line. */
+const nameSpan = (name) => `\`${cleanText(String(name).replaceAll("`", ""), 60)}\``;
 
 /**
  * What a passing run left unchecked although the project has it, as short
@@ -84,22 +80,23 @@ export function gapsOf(results, { paths = true } = {}) {
       // Text from the repo, or from a report file: held to what a language name is, and a path to its own code span.
       const languages = (u.languages || []).map((l) => String(l.language).replace(/[^\w#+ ]/g, "").slice(0, 20));
       const names = languages.length > 2 ? "" : `${languages.join(" and ")} `;
-      const where = paths && u.paths?.length ? ` (\`${cleanText(String(u.paths[0]).replaceAll("`", ""), 100)}\`${u.count > 1 ? `, and ${u.count - 1} more` : ""})` : "";
+      const where = paths && u.paths?.length ? ` (${nameSpan(u.paths[0])}${u.count > 1 ? `, and ${u.count - 1} more` : ""})` : "";
       out.push(`the code in ${u.count} ${names}${u.count === 1 ? "file" : "files"}${where}`);
     }
     for (const n of r.coverage?.notRun || []) {
       const what = n.id === "deps" ? "packages" : "AI tool setup";
       if (n.nestedOnly) {
         // A project inside the project, with its own lockfile or .claude folder: only the root was checked.
-        const dirs = [...new Set((n.nested || []).map((rel) => projectOf(String(rel), n.id)))];
-        if (dirs.length) out.push(`the ${what} in ${paths ? `\`${cleanText(dirs[0].replaceAll("`", ""), 100)}\`${dirs.length > 1 ? ` and ${dirs.length - 1} more ${dirs.length === 2 ? "folder" : "folders"}` : ""}` : `${dirs.length} nested ${dirs.length === 1 ? "folder" : "folders"}`}`);
+        const count = Number.isInteger(n.nestedCount) ? n.nestedCount : n.nested?.length || 0;
+        const more = count > 1 ? ` and ${count - 1} more ${count === 2 ? "folder" : "folders"}` : "";
+        if (count > 0) out.push(`the ${what} in ${paths && n.nested?.length ? `${nameSpan(n.nested[0])}${more}` : `${count} nested ${count === 1 ? "folder" : "folders"}`}`);
       } else if (n.present && !modes.has(n.id)) out.push(`your ${what}`);
     }
     // Settings with broken JSON pass (the tool may not load them either), but nothing in them was
     // read. The same goes for a tool Penthera has no rules for; alone, `penthera agents` lists those.
     const broken = [...new Set((r.findings || []).filter((f) => f.templateId === "agents/config-unparsed" && f.url !== LOCK_FILENAME).map((f) => String(f.url || "")).concat(modes.size > 1 ? (r.agents?.notRead || []).map(String) : []))];
     if (broken.length) {
-      const where = paths ? ` in \`${cleanText(broken[0].replaceAll("`", ""), 100)}\`${broken.length > 1 ? ` and ${broken.length - 1} more` : ""}` : "";
+      const where = paths ? ` in ${nameSpan(broken[0])}${broken.length > 1 ? ` and ${broken.length - 1} more` : ""}` : "";
       out.push(`the AI tool settings${where}`);
     }
     // Beside other checks. On its own, `penthera deps` already says "Nothing to assess" here.

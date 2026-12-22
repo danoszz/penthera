@@ -66,19 +66,28 @@ describe("answerQuestionnaire", () => {
     ]) expect(one(q, r), q).toMatchObject({ answer: HUMAN, reason: expect.any(String) });
   });
 
-  it("drafts only a question whose every word it knows", () => {
+  it("drafts only a question in a phrasing it knows", () => {
     const r = readinessWith(ALL_YES);
     for (const q of [
       "Is multi-factor authentication enforced for admin accounts?", "Do you test your backups?", "Is sensitive data encrypted at rest?",
       "Do you have an incident response plan?", "Do you assess your suppliers' security?", "Do you have an information security policy?",
-      "Do you have a process for patching vulnerabilities?", "Do you have access control in place?", "Have you performed a risk assessment?",
+      "Do you have a process for patching vulnerabilities?", "Do you have access control in place?", "Have you performed a risk assessment?", "Please confirm whether you have an incident response plan.",
     ]) expect(one(q, r).answer, q).toBe("Yes");
     for (const q of [
       "Are backups stored unencrypted?", "Is MFA optional for users?", "Do you have a SOC 2 Type II report covering access control?",
       "Do you patch critical vulnerabilities within 24 hours?", "Is your application tested by a third-party security firm?", "Is a VAPT report available?",
       "Do you encrypt customer data?", "Do you encrypt data?", "Do you have vulnerabilities?", "Do you have reported vulnerabilities in your software?",
       "Do you have suppliers?", "Do you share admin accounts?", "Is MFA disabled for admin accounts?", "Are backups tested regularly?", "Do you have a security incident?",
+      // Made of the same words as a good question (second blind review).
+      "Do you have security vulnerabilities in your update process?", "Do leavers keep access?", "Do you remove access control?", "Will you report incidents to us?",
+      "Do you require MFA for our accounts?", "Has a third party assessed your security?",
     ]) expect(one(q, r).answer, q).toBe(HUMAN);
+  });
+
+  it("does not search a line far longer than a question", () => {
+    const start = Date.now();
+    expect(one(`Do you ${"report ".repeat(16_000)}`, readinessWith(ALL_YES)).answer).toBe(HUMAN);
+    expect(Date.now() - start).toBeLessThan(500);
   });
 
   it("needs an answer to every part of a question", () => {

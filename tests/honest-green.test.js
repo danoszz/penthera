@@ -11,6 +11,8 @@ import { fileURLToPath } from "node:url";
 import { scanSecrets } from "../lib/whitebox/secrets.js";
 import { secretReadings, isUtf16, MAX_UTF16_BYTES } from "../lib/text-encoding.js";
 import { scanAgents } from "../lib/agents/index.js";
+import { buildCoverage } from "../lib/coverage.js";
+import { gapsOf } from "../src/report/unread.js";
 import { folderFromArg } from "../src/utils/url.js";
 import { localPathHider, redactArgv } from "../src/report/evidence.js";
 import { initPrompt, closePrompt } from "../src/cli/prompt.js";
@@ -108,14 +110,21 @@ describe("the verdict line names what it does not cover", () => {
 
   it("names code in file types outside the usual languages, and pages with a script of their own", () => {
     put("index.js", "console.log(1);");
-    const gap = (name, body) => { put(name, body); const h = run(["--repo", "."]).head; rmSync(join(dir, name)); return h; };
+    // The run's own wording is checked in the test above; here, what counts as unread code.
+    const gap = (name, body) => { put(name, body); const [g = ""] = gapsOf([{ mode: "repo", coverage: buildCoverage(dir, {}) }]); rmSync(join(dir, name)); return g; };
     for (const name of ["a.phtml", "App.vue", "p.svelte", "run.sh", "x.jsp", "a.pl"]) expect(gap(name, "eval $1"), name).toContain(`\`${name}\``);
     expect(gap("index.html", "<h1>x</h1><script>eval(location.hash)</script>")).toContain("the code in 1 HTML file (`index.html`)");
-    for (const html of ["<h1>x</h1>", '<script src="/a.js"></script>', '<script type="application/ld+json">{"a":1}</script>']) expect(gap("index.html", html), html).not.toMatch(/HTML/);
+    for (const html of ["<h1>x</h1>", '<script src="/a.js"></script>', '<script type="application/ld+json">{"a":1}</script>', '<script type="importmap">{}</script><p title=" on fire">x</p>']) expect(gap("index.html", html), html).not.toMatch(/HTML/);
+    for (const html of [
+      '<script data-x=" type=application/json">eval(1)</script>', '<script title=" src=">eval(1)</script>', '<body onload="eval(1)">', '<a href="javascript:eval(1)">x</a>',
+      Buffer.from("<script>eval(1)</script>", "utf16le"),
+    ]) expect(gap("index.html", html), String(html)).toContain("1 HTML file");
+    expect(gap("logo.svg", "<svg><script>eval(1)</script></svg>")).toContain("1 SVG file");
+    expect(gap("deploy", "#!/bin/sh\neval $1")).toContain("(`deploy`)");
     const slow = Date.now();
     put("index.html", "<script".repeat(140_000));
-    run(["--repo", "."]);
-    expect(Date.now() - slow).toBeLessThan(10_000);
+    buildCoverage(dir, {});
+    expect(Date.now() - slow).toBeLessThan(2_000);
   });
 
   it("says a code-only scan did not check packages and AI setup, when the project has them", () => {
@@ -146,16 +155,42 @@ describe("penthera <folder>", () => {
   it("names a project inside the project that the root check does not open", () => {
     const lock = (packages = {}) => JSON.stringify({ name: "x", version: "1.0.0", lockfileVersion: 3, packages: { "": { name: "x", version: "1.0.0" }, ...packages } });
     put("index.js", "console.log(1);");
-    put("package-lock.json", lock({ "packages/ui": { version: "1.0.0" } }));
+    put("package-lock.json", lock({ "packages/ui": { version: "1.0.0" }, "node_modules/a": { version: "1.0.0", integrity: "sha512-AAAA" } }));
     put("packages/ui/package.json", '{"name":"ui","dependencies":{"a":"1"}}'); // a workspace: in the root lockfile
     put("esm/package.json", '{"type":"module"}'); // names no packages
-    expect(run(["."]).head).not.toMatch(/not checked/);
+    expect(run(["."]).head).not.toMatch(/packages in|AI tool setup/);
     put("apps/api/package-lock.json", lock());
     put("apps/web/.claude/settings.json", HOOK);
     const r = run(["."]);
-    expect(r.head).toMatch(/but the packages in `apps\/api` and the AI tool setup in `apps\/web` were not checked\.\*\*/);
+    expect(r.head).toMatch(/[Tt]he packages in `apps\/api`, the AI tool setup in `apps\/web` and the code of your packages \(not installed\) were not checked\.\*\*/);
     put("tools/package.json", '{"dependencies":{"a":"1"}}');
-    expect(run(["."]).head).toMatch(/the packages in `apps\/api` and 1 more folder/);
+    expect(run(["."]).head).toMatch(/[Tt]he packages in `apps\/api` and 1 more folder/);
+  });
+
+  it("cannot be talked out of naming one: decoys, a lockfile that claims it, a folder it does not open", () => {
+    const lock = (packages = {}) => JSON.stringify({ name: "x", version: "1.0.0", lockfileVersion: 3, packages: { "": { name: "x", version: "1.0.0" }, ...packages } });
+    put("index.js", "console.log(1);");
+    for (let i = 0; i < 220; i++) put(`a${i}/package.json`, '{"name":"p"}');
+    put("package-lock.json", lock());
+    put("zz/api/package-lock.json", lock());
+    expect(run(["."]).head).toContain("the packages in `zz/api` were not checked");
+    rmSync(join(dir, "zz"), { recursive: true });
+    // The root lockfile lists the folder, but not what it installs.
+    put("package-lock.json", lock({ "apps/api": { version: "1.0.0" } }));
+    put("apps/api/package.json", '{"dependencies":{"expresss":"1"}}');
+    expect(run(["."]).head).toContain("the packages in `apps/api` were not checked");
+    rmSync(join(dir, "apps"), { recursive: true });
+    for (const at of ["skills/demo", "plugins/p", ".github/x", ".vscode/x", ".claude/worktrees/w"]) {
+      put(`${at}/.claude/settings.json`, HOOK);
+      expect(run(["."]).head, at).toContain(`the AI tool setup in \`${at}\` was not checked`);
+      rmSync(join(dir, at), { recursive: true });
+    }
+  }, 60_000);
+
+  it("reads a folder with a pyvenv.cfg that is no virtualenv", () => {
+    put("services/api/pyvenv.cfg", "home = /usr/bin\n");
+    put("services/api/pay.js", `const k = "${KEY}";`);
+    expect(run(["."]).status).toBe(1);
   });
 
   it("runs the same agent rules as penthera agents, with the same ids", () => {
@@ -211,6 +246,9 @@ describe("the evidence bundle holds no local paths", () => {
     const r = run([app, "--evidence", out, "-o", join(dir, "r.json")]);
     expect(r.status).toBe(1);
     for (const f of readdirSync(out)) expect(readFileSync(join(out, f), "utf-8"), f).not.toContain(dir);
+    const glued = join(dir, "glued");
+    expect(run([app, "--evidence", glued, `-o${dir}/shop/../r.json`]).status).toBe(1);
+    expect(readFileSync(join(glued, "manifest.json"), "utf-8")).not.toContain(dir);
     const m = JSON.parse(readFileSync(join(out, "manifest.json"), "utf-8"));
     expect(m.command).toMatch(/^penthera shop --evidence /);
     expect(m.target).toBe("shop");

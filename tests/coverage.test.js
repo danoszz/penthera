@@ -52,13 +52,15 @@ describe("coverage ledger", () => {
     put(root, "app.py", "x = 1\n");
     put(root, ".obsidian/plugins/p/main.js", "x\n");
     put(root, "py311/pyvenv.cfg", "home = /usr/bin\n");
-    put(root, "py311/lib/y.py", "y = 1\n");
+    put(root, "py311/bin/python3", "");
+    put(root, "py311/lib/python3.11/site-packages/y.py", "y = 1\n");
+    put(root, "py311/lib/python3.11/z.py", "z = 1\n");
     put(root, "out/generated.js", "x\n");
     const ignored = { dirs: new Set([join(root, "out")]), files: new Set() };
     const { files } = fileCoverage(root, {}, { ignored });
     expect(files.get("app.py").secrets).toBe("examined");
     expect(files.get(".obsidian/plugins/p/main.js").secrets).toBe("skipped-folder");
-    expect(files.get("py311/lib/y.py").secrets).toBe("skipped-folder");
+    expect(files.get("py311/lib/python3.11/z.py").secrets).toBe("skipped-folder");
     expect(files.get("out/generated.js").secrets).toBe("skipped-folder");
   }));
 

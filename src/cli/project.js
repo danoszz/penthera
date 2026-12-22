@@ -45,39 +45,64 @@ async function scanPackages(root, { onPhase }) {
 }
 
 const MANIFEST_ONLY = /(?:^|\/)(?:package\.json|pyproject\.toml|Pipfile)$/;
+const MAX_MANIFEST_BYTES = 1024 * 1024;
 
 /**
- * The dependency files below the root that the root check really leaves out: a
- * workspace is in the root's lockfile, and a package.json that names no
- * packages (`{"type": "module"}`) has nothing to check.
+ * The dependency files below the root that the root check really leaves out. A
+ * workspace counts as covered when the root's lockfile lists it and every
+ * package it names: the lockfile is the repo's own claim, so listing the folder
+ * is not enough. A package.json that names no packages has nothing to check.
  * @param {string} root
- * @param {string[]} nested repo-relative paths (lib/coverage.js)
+ * @param {string[]} nested repo-relative paths, all of them (nestedInputs in lib/coverage.js)
  */
-export function uncoveredPackages(root, nested) {
-  const read = (rel) => { try { return readRepoFile(join(root, rel), { root, maxBytes: 64 * 1024 * 1024 }); } catch { return null; } };
-  let workspaces = null;
-  let uv = null;
-  const inRootLock = (dir) => {
-    if (!workspaces) {
-      workspaces = new Set();
-      for (const f of ["package-lock.json", "npm-shrinkwrap.json"]) {
-        if (!existsSync(join(root, f))) continue;
-        try { workspaces = new Set(Object.keys(JSON.parse(read(f)).packages || {})); } catch { /* broken: the check itself says so */ }
-        break;
-      }
-      uv = existsSync(join(root, "uv.lock")) ? read("uv.lock") || "" : "";
-    }
-    return workspaces.has(dir) || uv.includes(`editable = "${dir}"`) || uv.includes(`virtual = "${dir}"`);
-  };
+async function uncoveredPackages(root, nested) {
+  if (!nested.some((rel) => MANIFEST_ONLY.test(rel))) return nested;
+  const read = (rel, maxBytes) => readRepoFile(join(root, rel), { root, maxBytes });
+  let lock = {};
+  const lockName = ["package-lock.json", "npm-shrinkwrap.json"].find((f) => existsSync(join(root, f)));
+  try { if (lockName) lock = JSON.parse(read(lockName, 64 * 1024 * 1024)).packages || {}; } catch { /* broken: the check itself says so */ }
+  const { parseToml } = await import("../../lib/deps/python/toml.js");
+  const { pyprojectDirect } = await import("../../lib/deps/python/lockfiles.js");
+  let uv = [];
+  try { if (existsSync(join(root, "uv.lock"))) uv = parseToml(read("uv.lock", 64 * 1024 * 1024)).package || []; } catch { /* the same */ }
+  const uvNames = new Set(uv.map((p) => String(p.name)));
+  const uvFolders = new Set(uv.map((p) => p.source?.editable ?? p.source?.virtual ?? p.source?.directory).filter(Boolean));
+
   return nested.filter((rel) => {
     if (!MANIFEST_ONLY.test(rel)) return true;
-    if (inRootLock(rel.split("/").slice(0, -1).join("/"))) return false;
-    if (!rel.endsWith("package.json")) return true;
+    const dir = rel.split("/").slice(0, -1).join("/");
     try {
-      const pkg = JSON.parse(read(rel));
-      return ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"].some((k) => pkg?.[k] && Object.keys(pkg[k]).length);
-    } catch { return true; }
+      if (rel.endsWith("package.json")) {
+        const pkg = JSON.parse(read(rel, MAX_MANIFEST_BYTES));
+        const names = (kinds) => kinds.flatMap((k) => Object.keys(pkg?.[k] || {}));
+        if (!names(["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"]).length) return false;
+        const listed = (name) => Object.hasOwn(lock, `node_modules/${name}`) || Object.hasOwn(lock, `${dir}/node_modules/${name}`);
+        return !(Object.hasOwn(lock, dir) && names(["dependencies", "devDependencies"]).every(listed));
+      }
+      if (rel.endsWith("pyproject.toml")) {
+        read(rel, MAX_MANIFEST_BYTES); // over the limit, or a link out: not covered
+        const { names, dev } = pyprojectDirect(join(root, dir));
+        return !(uvFolders.has(dir) && [...names, ...dev].every((n) => uvNames.has(n)));
+      }
+    } catch { /* not readable: not covered */ }
+    return true;
   });
+}
+
+/** The project folder a nested lockfile or AI settings file belongs to: "apps/web/.claude/settings.json" is in "apps/web". */
+function projectOf(rel) {
+  const dirs = rel.split("/").slice(0, -1);
+  const at = dirs.findLastIndex((d) => /^\.(?:claude|cursor|codex|gemini|agents|windsurf|roo|vscode|claude-plugin|github)$/i.test(d));
+  return (at > 0 ? dirs.slice(0, at) : dirs).join("/");
+}
+
+/** For each check that runs at the root: the folders of projects inside the project that it leaves out. */
+async function leftOut(root) {
+  const { nestedInputs } = await import("../../lib/coverage.js");
+  const { gitIgnored } = await import("../../lib/git.js");
+  const all = nestedInputs(root, { ignored: gitIgnored(root) });
+  const folders = (files) => [...new Set(files.map(projectOf))];
+  return { agents: folders(all.agents), deps: folders(await uncoveredPackages(root, all.deps)) };
 }
 
 async function scanAiSetup(root, { onPhase }) {
@@ -93,7 +118,7 @@ async function scanAiSetup(root, { onPhase }) {
 
 /**
  * The package and AI setup results for a project folder, to merge with its code scan.
- * @returns {Promise<{ results: object[], notChecked: string[] }>}
+ * @returns {Promise<{ results: object[], notChecked: string[], nested: { deps: string[], agents: string[] } }>}
  */
 export async function scanProjectParts(folder, { onPhase } = {}) {
   const root = resolve(folder);
@@ -102,5 +127,6 @@ export async function scanProjectParts(folder, { onPhase } = {}) {
   return {
     results: [packages?.mode ? packages : null, ai].filter(Boolean),
     notChecked: packages && !packages.mode ? packages.notChecked : [],
+    nested: await leftOut(root),
   };
 }

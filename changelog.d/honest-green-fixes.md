@@ -3,6 +3,8 @@ section: Fixed
 - **A passing verdict names what it did not check.** "Nothing to fix now, but
   the code in 1 PHP file (search.php) was not checked." It also says when a
   code-only scan left out your packages or AI tool setup.
+- **A `pyvenv.cfg` file no longer hides a folder.** The secret scan skips only the
+  package folders of a real virtualenv.
 - **Keys in UTF-16 files are found.** PowerShell saves files this way. The
   secret scan and the pre-commit hook read them now. The code and agent checks
   name such a file, and the run exits 2.

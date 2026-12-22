@@ -755,9 +755,13 @@ export async function run() {
       });
       results.push(repoResult);
       if (folder) {
-        const { scanProjectParts, uncoveredPackages } = await import("./cli/project.js");
+        const { scanProjectParts } = await import("./cli/project.js");
         const parts = await scanProjectParts(repo, { onPhase: scanOpts.onPhase });
-        for (const n of repoResult.coverage?.notRun || []) if (n.id === "deps") n.nested = uncoveredPackages(resolve(repo), n.nested || []);
+        for (const n of repoResult.coverage?.notRun || []) {
+          // The folders, cut for the report; the count is of all of them.
+          n.nested = (parts.nested[n.id] || []).slice(0, 200);
+          n.nestedCount = parts.nested[n.id]?.length || 0;
+        }
         if (parts.notChecked.length) {
           repoResult.notChecked = [...(repoResult.notChecked || []), ...parts.notChecked];
           // Packages it cannot read: `penthera deps` would only fail, so it is no next step.

@@ -30,7 +30,8 @@ Nothing to fix now, but the code in 1 PHP file (search.php) and your packages we
 
 - Penthera's code rules read JavaScript, TypeScript and Python. Code in another
   language, a `.vue` file, a shell script or a page with its own script gets the
-  secret scan only, so the verdict names it.
+  secret scan only, so the verdict names it. Not named: SQL, a `Makefile`, a
+  `Dockerfile`, and code in `dist/`, `build/` or `vendor/` at the root.
 - `--repo` reads code only. When the project also has packages or AI tool
   setup, the verdict says they were not checked. `penthera .` checks all three.
 - Packages that are not installed have no code to read, and AI settings with

@@ -103,8 +103,8 @@ with the reason:
 - a question about a penetration test. A Penthera scan is not one.
 - a question for details: when, how, who, describe.
 - a question where "yes" is the bad answer, or that says more than you did
-  ("for all employees", "within 24 hours", "SOC 2"). A draft needs every word of
-  the question to be one Penthera knows the meaning of.
+  ("for all employees", "within 24 hours", "SOC 2"). A draft appears
+  only when the whole question is a phrasing Penthera knows.
 
 Review every answer before you send it.
 

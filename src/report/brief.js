@@ -473,7 +473,7 @@ function dedupeNext(list) {
 /** "Nothing to fix now, but your packages were not checked." or "Review. Your packages were not checked." */
 function verdictLine(b) {
   // The gaps are built in unread.js, with every name held inside a code span: escaping them again would show.
-  const tail = clip(gapsText(b.gaps), 320);
+  const tail = clip(gapsText(b.gaps), 700);
   const verdict = fit(b.verdict, 120);
   if (!tail || b.verdict !== VERDICTS.review) return `${verdict}${tail}.`;
   const gap = tail.slice(", but ".length);

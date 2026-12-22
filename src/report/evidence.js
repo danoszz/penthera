@@ -105,9 +105,11 @@ export function localPathHider({ repo = null, cwd = process.cwd(), home = homedi
   add(cwd, ".");
   add(home, "~");
   for (const a of argv) {
-    const value = String(a).replace(/^--[\w-]+=/, "");
+    // `-o/srv/x.json`, `--sarif=/srv/x.sarif` and `../elsewhere/base.json` all name a file too.
+    const value = String(a).replace(/^--[\w-]+=/, "").replace(/^-\w(?=[/\\~]|\.\.)/, "");
+    if (value.includes("://") || !/[\\/]/.test(value)) continue;
     const known = [repo, cwd, home].filter(Boolean).some((d) => { const r = relative(resolve(d), resolve(value)); return r === "" || !(r === ".." || r.startsWith(`..${sep}`) || isAbsolute(r)); });
-    if (isAbsolute(value) && !known) add(dirname(resolve(value)), "[local folder]");
+    if (!known) add(dirname(resolve(value)), "[local folder]");
   }
   // The longest first: the project is usually inside the home folder.
   pairs.sort((a, b) => b[0].length - a[0].length);
@@ -221,7 +223,11 @@ function buildBundle(root, artifacts, meta) {
   }
   entries.sort((x, y) => x.path.localeCompare(y.path));
 
-  const argv = redactArgv(meta.argv || []).map(hide);
+  // A value glued to its flag (`-o/srv/x.json`) is a path too.
+  const argv = redactArgv(meta.argv || []).map((a) => {
+    const flag = /^-\w(?=[/\\~])/.exec(a)?.[0] || "";
+    return flag + hide(a.slice(flag.length));
+  });
   const signKey = meta.signKey ? resolve(meta.signKey) : null;
   const manifest = {
     schema: SCHEMA,
