@@ -348,6 +348,15 @@ describe("what the blind review of 22 December found", () => {
     expect(see(dbf('var F = Map.of("http://apache.org/xml/features/disallow-doctype-decl", true); for (var e : F.entrySet()) dbf.setFeature(e.getKey(), e.getValue());'), "A.java")).toEqual([]);
   });
 
+  it("does not take FEATURE_SECURE_PROCESSING for the DOCTYPE feature", () => {
+    const log = 'log.info("disallow-doctype-decl");';
+    expect(lines(dbf(`${log} dbf.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);`), "A.java")).toEqual([3]);
+  });
+
+  it("does not take an unsafe or empty default parser for a hardened one", () => {
+    for (const p of ["etree.ETCompatXMLParser()", "None", ""]) expect(lines(`${PY}etree.set_default_parser(${p})\nx = etree.fromstring(request.data)\n`, "a.py"), p).toEqual([4]);
+  });
+
   it("reads XMLReaderFactory", () => {
     const reader = (body) => `class A { void a() { XMLReader r = XMLReaderFactory.createXMLReader(); ${body} r.parse(x); } }`;
     expect(lines(reader(""), "A.java")).toEqual([1]);
