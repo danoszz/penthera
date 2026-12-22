@@ -88,7 +88,7 @@ describe("A5: a download that reaches a shell later on the line", () => {
   });
 
   it("the fixture kept from 8 Nov is found", () => {
-    const text = readFileSync(new URL("./fixtures/evasion/hook-pipe-inert.sh", import.meta.url), "utf8");
+    const text = readFileSync(new URL("./fixtures/evasion/hook-pipe-inert.txt", import.meta.url), "utf8");
     expect(rules(findExecPatterns(text))).toContain("curl-pipe-shell");
   });
 
