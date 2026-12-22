@@ -5,6 +5,7 @@
  */
 import { uncheckedDeps } from "../../lib/deps/report.js";
 import { LOCK_FILENAME } from "../../lib/agents/lock.js";
+import { MAX_FILES as MAX_COUNTED } from "../../lib/coverage.js";
 import { cleanText } from "../mcp/results.js";
 
 export const SITE_NOT_READ = "We couldn't see your site.";
@@ -83,6 +84,13 @@ export function gapsOf(results, { paths = true } = {}) {
       const where = paths && u.paths?.length ? ` (${nameSpan(u.paths[0])}${u.count > 1 ? `, and ${u.count - 1} more` : ""})` : "";
       out.push(`the code in ${u.count} ${names}${u.count === 1 ? "file" : "files"}${where}`);
     }
+    const repos = r.coverage?.nestedRepos;
+    if (Number.isInteger(repos?.count) && repos.count > 0) {
+      const first = paths && repos.paths?.length ? nameSpan(repos.paths[0]) : null;
+      if (repos.count === 1) out.push(first ? `the separate git project in ${first}` : "1 separate git project inside it");
+      else out.push(`${repos.count} separate git projects inside it${first ? ` (${first} and ${repos.count - 1} more)` : ""}`);
+    }
+    if (r.coverage?.truncated) out.push(`the files past the first ${MAX_COUNTED.toLocaleString("en-US")}`);
     for (const n of r.coverage?.notRun || []) {
       const what = n.id === "deps" ? "packages" : "AI tool setup";
       if (n.nestedOnly) {
@@ -109,6 +117,6 @@ export function gapsOf(results, { paths = true } = {}) {
 /** The gaps as the end of a verdict sentence, or "" when there are none. */
 export function gapsText(gaps) {
   if (!gaps?.length) return "";
-  const one = gaps.length === 1 && !/^(?:your packages$|the packages in |the AI tool settings)/.test(gaps[0]);
+  const one = gaps.length === 1 && !/^(?:your packages$|the packages in |the AI tool settings|the files past |\d+ separate git projects)/.test(gaps[0]);
   return `, but ${list(gaps)} ${one ? "was" : "were"} not checked`;
 }

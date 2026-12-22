@@ -106,6 +106,10 @@ with the reason:
   ("for all employees", "within 24 hours", "SOC 2"). A draft appears
   only when the whole question is a phrasing Penthera knows.
 
+Where a customer asks for more than you confirmed, the draft says what your
+"yes" covers: "Yes: for administrator and other privileged accounts, and for
+email".
+
 Review every answer before you send it.
 
 ### Policy pack

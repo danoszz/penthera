@@ -39,6 +39,9 @@ Nothing to fix now, but the code in 1 PHP file (search.php) and your packages we
 - `penthera .` opens the packages and AI tool setup at the root. A project inside
   the project, such as `apps/api` with its own lockfile, is named: run
   `penthera <folder>` for that one.
+- A folder with its own `.git` (a submodule, a worktree) is a separate project:
+  it is not read, and the verdict names it. So does a scan that stopped at
+  50,000 files.
 - A folder is `.`, `./app`, a full path or the name of a folder here. A name
   that reads as a site (`example.com`) is a site; write `./example.com` for the
   folder.

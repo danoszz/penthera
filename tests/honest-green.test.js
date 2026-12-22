@@ -3,7 +3,7 @@
  * line in 2.5.0 while something was missed or skipped (the drill of 22 Dec 2026).
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync, realpathSync, readFileSync, readdirSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync, realpathSync, symlinkSync, readFileSync, readdirSync } from "node:fs";
 import { spawn, spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join, dirname, basename } from "node:path";
@@ -12,7 +12,7 @@ import { scanSecrets } from "../lib/whitebox/secrets.js";
 import { secretReadings, isUtf16, MAX_UTF16_BYTES } from "../lib/text-encoding.js";
 import { scanAgents } from "../lib/agents/index.js";
 import { buildCoverage } from "../lib/coverage.js";
-import { gapsOf } from "../src/report/unread.js";
+import { gapsOf, gapsText } from "../src/report/unread.js";
 import { folderFromArg } from "../src/utils/url.js";
 import { localPathHider, redactArgv } from "../src/report/evidence.js";
 import { initPrompt, closePrompt } from "../src/cli/prompt.js";
@@ -117,6 +117,7 @@ describe("the verdict line names what it does not cover", () => {
     for (const html of ["<h1>x</h1>", '<script src="/a.js"></script>', '<script type="application/ld+json">{"a":1}</script>', '<script type="importmap">{}</script><p title=" on fire">x</p>']) expect(gap("index.html", html), html).not.toMatch(/HTML/);
     for (const html of [
       '<script data-x=" type=application/json">eval(1)</script>', '<script title=" src=">eval(1)</script>', '<body onload="eval(1)">', '<a href="javascript:eval(1)">x</a>',
+      '<!-- <script src="x.js"> --><script>eval(1)</script>', '<title><script src=x></title><script>eval(1)</script>', `<body onload${" ".repeat(20)}="eval(1)">`,
       Buffer.from("<script>eval(1)</script>", "utf16le"),
     ]) expect(gap("index.html", html), String(html)).toContain("1 HTML file");
     expect(gap("logo.svg", "<svg><script>eval(1)</script></svg>")).toContain("1 SVG file");
@@ -179,13 +180,35 @@ describe("penthera <folder>", () => {
     put("package-lock.json", lock({ "apps/api": { version: "1.0.0" } }));
     put("apps/api/package.json", '{"dependencies":{"expresss":"1"}}');
     expect(run(["."]).head).toContain("the packages in `apps/api` were not checked");
+    // The same with the package only among the optional ones.
+    put("apps/api/package.json", '{"optionalDependencies":{"expresss":"1"}}');
+    expect(run(["."]).head).toContain("the packages in `apps/api` were not checked");
     rmSync(join(dir, "apps"), { recursive: true });
+    // A .git of its own, a link, another letter case.
+    put("apps/api/package-lock.json", lock());
+    put("apps/api/.git", "");
+    for (const args of [["."], ["--repo", "."]]) expect(run(args).head).toContain("the separate git project in `apps/api`");
+    rmSync(join(dir, "apps"), { recursive: true });
+    put("cfg/settings.json", HOOK);
+    mkdirSync(join(dir, "apps/web"), { recursive: true });
+    symlinkSync("../../cfg", join(dir, "apps/web/.claude"));
+    expect(run(["."]).head).toContain("the AI tool setup in `apps/web` was not checked");
+    rmSync(join(dir, "apps"), { recursive: true });
+    put("apps/web/.Claude/settings.json", HOOK);
+    expect(run(["."]).head).toContain("the AI tool setup in `apps/web` was not checked");
+    rmSync(join(dir, "apps"), { recursive: true });
+    put("docs/commands/agents.md", "# penthera agents");
+    expect(run(["."]).head).not.toMatch(/AI tool setup/);
     for (const at of ["skills/demo", "plugins/p", ".github/x", ".vscode/x", ".claude/worktrees/w"]) {
       put(`${at}/.claude/settings.json`, HOOK);
       expect(run(["."]).head, at).toContain(`the AI tool setup in \`${at}\` was not checked`);
       rmSync(join(dir, at), { recursive: true });
     }
   }, 60_000);
+
+  it("says when it stopped counting files", () => {
+    expect(gapsText(gapsOf([{ mode: "repo", coverage: { truncated: true } }]))).toBe(", but the files past the first 50,000 were not checked");
+  });
 
   it("reads a folder with a pyvenv.cfg that is no virtualenv", () => {
     put("services/api/pyvenv.cfg", "home = /usr/bin\n");

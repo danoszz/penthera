@@ -45,6 +45,7 @@ async function scanPackages(root, { onPhase }) {
 }
 
 const MANIFEST_ONLY = /(?:^|\/)(?:package\.json|pyproject\.toml|Pipfile)$/;
+const ALL_KINDS = ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"];
 const MAX_MANIFEST_BYTES = 1024 * 1024;
 
 /**
@@ -75,9 +76,9 @@ async function uncoveredPackages(root, nested) {
       if (rel.endsWith("package.json")) {
         const pkg = JSON.parse(read(rel, MAX_MANIFEST_BYTES));
         const names = (kinds) => kinds.flatMap((k) => Object.keys(pkg?.[k] || {}));
-        if (!names(["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"]).length) return false;
+        if (!names(ALL_KINDS).length) return false;
         const listed = (name) => Object.hasOwn(lock, `node_modules/${name}`) || Object.hasOwn(lock, `${dir}/node_modules/${name}`);
-        return !(Object.hasOwn(lock, dir) && names(["dependencies", "devDependencies"]).every(listed));
+        return !(Object.hasOwn(lock, dir) && ALL_KINDS.filter((k) => k !== "peerDependencies").every((k) => names([k]).every(listed)) && Object.keys(pkg.peerDependencies || {}).every((n) => pkg.peerDependenciesMeta?.[n]?.optional === true || listed(n)));
       }
       if (rel.endsWith("pyproject.toml")) {
         read(rel, MAX_MANIFEST_BYTES); // over the limit, or a link out: not covered

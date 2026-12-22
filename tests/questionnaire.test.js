@@ -25,7 +25,7 @@ describe("parseQuestionnaire", () => {
 describe("answerQuestionnaire", () => {
   it("drafts from the owner's own answer to the same question, and quotes it", () => {
     const r = readinessWith({ j1: { answer: "yes" }, c1: { answer: "partial" }, d1: { answer: "yes" }, d2: { answer: "no" }, i2: { answer: "na" } });
-    expect(one("Do you enforce MFA?", r)).toMatchObject({ answer: "Yes", basis: [expect.stringMatching(/You answered "yes" to: Is multi-factor/)] });
+    expect(one("Do you enforce MFA?", r)).toMatchObject({ answer: "Yes: for administrator and other privileged accounts, and for email", basis: [expect.stringMatching(/You answered "yes" to: Is multi-factor/)] });
     expect(one("Do you make backups?", r).answer).toBe("Partial");
     expect(one("Do you assess your suppliers?", r).answer).toBe("No"); // the worst part decides
     expect(one("Do you keep an asset inventory?", r).answer).toBe("N/A");
@@ -72,7 +72,10 @@ describe("answerQuestionnaire", () => {
       "Is multi-factor authentication enforced for admin accounts?", "Do you test your backups?", "Is sensitive data encrypted at rest?",
       "Do you have an incident response plan?", "Do you assess your suppliers' security?", "Do you have an information security policy?",
       "Do you have a process for patching vulnerabilities?", "Do you have access control in place?", "Have you performed a risk assessment?", "Please confirm whether you have an incident response plan.",
-    ]) expect(one(q, r).answer, q).toBe("Yes");
+    ]) expect(one(q, r).answer, q).toMatch(/^Yes(?:$|: )/);
+    // Asked wider than the self-assessment did: the draft says what the yes covers.
+    expect(one("Do you require MFA?", r).answer).toBe("Yes: for administrator and other privileged accounts, and for email");
+    expect(one("Do your staff receive security awareness training?", r).answer).toMatch(/^Yes: basic guidance/);
     for (const q of [
       "Are backups stored unencrypted?", "Is MFA optional for users?", "Do you have a SOC 2 Type II report covering access control?",
       "Do you patch critical vulnerabilities within 24 hours?", "Is your application tested by a third-party security firm?", "Is a VAPT report available?",
@@ -80,6 +83,7 @@ describe("answerQuestionnaire", () => {
       "Do you have suppliers?", "Do you share admin accounts?", "Is MFA disabled for admin accounts?", "Are backups tested regularly?", "Do you have a security incident?",
       // Made of the same words as a good question (second blind review).
       "Do you have security vulnerabilities in your update process?", "Do leavers keep access?", "Do you remove access control?", "Will you report incidents to us?",
+      "Do you have a documented access control policy?", "Do you have a documented process for applying security patches?",
       "Do you require MFA for our accounts?", "Has a third party assessed your security?",
     ]) expect(one(q, r).answer, q).toBe(HUMAN);
   });
