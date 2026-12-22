@@ -102,13 +102,13 @@
   "license": "MIT",
   "devDependencies": {
     "@eslint/js": "10.0.1",
-    "acorn": "8.19.0",
+    "acorn": "8.19.2",
     "ajv": "^8.20.0",
-    "eslint": "10.16.0",
+    "eslint": "10.17.0",
     "eslint-plugin-regexp": "3.3.3",
     "fast-check": "^4.10.2",
     "globals": "17.15.0",
-    "rolldown": "1.4.0",
+    "rolldown": "1.5.0",
     "vitest": "^5.0.5"
   },
   "overrides": {
