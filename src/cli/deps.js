@@ -15,9 +15,9 @@ import { exitCodeOf } from "../report/exit.js";
 import { prepareReportOptions, customReport, writeEvidence } from "./report-outputs.js";
 import { compareWithBaseline } from "./baseline.js";
 
-const KNOWN_VULNS_LIMIT = "Known vulnerabilities: this checks what packages can do, not CVE databases. `penthera --repo . --giants` runs osv-scanner if you have it.";
+export const KNOWN_VULNS_LIMIT = "Known vulnerabilities: this checks what packages can do, not CVE databases. `penthera --repo . --giants` runs osv-scanner if you have it.";
 
-function notInstalledLimit(deps) {
+export function notInstalledLimit(deps) {
   const missing = deps?.notInstalled?.length || 0;
   return missing ? [`${missing} of ${deps.total} packages are not installed, so their code was not read. Run your install command first.`] : [];
 }

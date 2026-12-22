@@ -39,7 +39,7 @@ describe("CLI smoke (offline commands)", () => {
   it("no arguments without a terminal: a short list of commands, not the whole help, exit 2 (B3)", () => {
     const env = { ...process.env, NO_COLOR: "1", HOME: dir, PENTHERA_HOME: join(dir, ".penthera") };
     delete env.npm_command;
-    for (const [args, first] of [[[], /setup wizard needs a terminal/], [["--offline"], /Give a URL, --repo <path>, or a command/]]) {
+    for (const [args, first] of [[[], /setup wizard needs a terminal/], [["--offline"], /Give a folder \(penthera \.\), a URL, or a command/]]) {
       let err;
       try {
         execFileSync(process.execPath, [BIN, ...args], { cwd: dir, encoding: "utf-8", stdio: ["ignore", "pipe", "pipe"], env });
@@ -50,7 +50,7 @@ describe("CLI smoke (offline commands)", () => {
       const text = err.stderr + err.stdout;
       expect(text).toMatch(first);
       expect(text).toContain("penthera init --yes --dry-run");
-      expect(text).toContain("penthera --repo .");
+      expect(text).toMatch(/penthera \. +check the code, packages and AI tool setup here/);
       expect(text).not.toContain("Exit codes");
       expect(text.split("\n").length).toBeLessThan(15);
     }

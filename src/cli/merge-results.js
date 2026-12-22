@@ -35,7 +35,11 @@ export function mergeResults(results) {
       machine: results.find((r) => r.machine)?.machine || null,
       executedProbes: results.flatMap((r) => r.executedProbes || []),
       egress: results.find((r) => r.egress)?.egress || null,
-      coverage: results.find((r) => r.coverage)?.coverage || null,
+      coverage: coverageOf(results),
+      // `penthera <folder>` runs the code, packages and agent checks as one.
+      ...(results.some((r) => r.deps) ? { deps: results.find((r) => r.deps).deps } : {}),
+      ...(results.some((r) => r.agents) ? { agents: results.find((r) => r.agents).agents } : {}),
+      ...(results.some((r) => r.notChecked?.length) ? { notChecked: results.flatMap((r) => r.notChecked || []) } : {}),
       errors: results.flatMap((r) => r.errors || []),
       // A refused input in any part makes the whole run incomplete: exit 2.
       ...(results.some((r) => r.incomplete?.length) ? { incomplete: results.flatMap((r) => r.incomplete || []) } : {}),
@@ -50,6 +54,20 @@ export function mergeResults(results) {
   // collected_at, confidence). Additive: consumers that don't use it ignore it.
   merged.findings = stampProvenance(merged.findings, merged.timestamp);
   return merged;
+}
+
+/**
+ * The repo scan's ledger, without the checks this run did as well under "not run". One that
+ * ran at the root only stays, for the nested projects it did not open.
+ */
+function coverageOf(results) {
+  const coverage = results.find((r) => r.coverage)?.coverage;
+  if (!coverage) return null;
+  const ran = new Set(results.map((r) => r.mode));
+  const notRun = (coverage.notRun || [])
+    .map((n) => (ran.has(n.id) ? { ...n, nestedOnly: true, command: n.command.replace("<path>", "<folder>") } : n))
+    .filter((n) => !n.nestedOnly || n.nested?.length);
+  return { ...coverage, notRun };
 }
 
 function mergeEndpoints(results) {

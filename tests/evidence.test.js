@@ -227,7 +227,7 @@ describe("command line redaction", () => {
       "--api-key", "k", "--repo", ".", "--sign-key", "~/.ssh/id_ed25519",
     ])).toEqual([
       "https://REDACTED@shop.example/?token=REDACTED&page=2", "--auth-cookie", "[REDACTED]", "--auth-bearer=[REDACTED]",
-      "--api-key", "[REDACTED]", "--repo", ".", "--sign-key", "~/.ssh/id_ed25519",
+      "--api-key", "[REDACTED]", "--repo", ".", "--sign-key", "[local path]",
     ]);
   });
 });

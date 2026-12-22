@@ -15,7 +15,7 @@ import { reachLines, unreachableText } from "./report/reach.js";
 import { resolveScanOptions } from "./cli/profiles.js";
 import { compareWithBaseline, useBaselineSalt } from "./cli/baseline.js";
 import { tagSalt } from "../lib/secret-tags.js";
-import { targetFromArg } from "./utils/url.js";
+import { targetFromArg, folderFromArg } from "./utils/url.js";
 import { printReport, printFindings, writeJsonReport, writeSarifReport, createProgress, printError, formatJson } from "./reporter.js";
 import { writeMarkdownReport, markdownPathFromJson } from "./report/markdown.js";
 import { prepareReportOptions, customReport, writeEvidence } from "./cli/report-outputs.js";
@@ -64,12 +64,12 @@ function printNoTarget(noArgs) {
   const p = process.env.npm_command === "exec" ? "npx penthera" : "penthera";
   printError(noArgs
     ? "No target. The setup wizard needs a terminal, so it did not start."
-    : "No target. Give a URL, --repo <path>, or a command.");
+    : "No target. Give a folder (penthera .), a URL, or a command.");
   process.stderr.write([
     "  Run one of these in your project folder:",
     `    ${p} init --yes --dry-run   show what setup would check and write; changes nothing`,
     `    ${p} init --yes             run the offline checks and set up with safe defaults`,
-    `    ${p} --repo .               scan this repo's code`,
+    `    ${p} .                      check the code, packages and AI tool setup here`,
     "",
     `  Every option: ${p} --help`,
     "",
@@ -82,8 +82,9 @@ const HELP = `
   ${dim("Usage")}
     $ penthera                        Setup wizard: detect, check, set up (TTY, no args)
     $ penthera init [--yes] [--dry-run]  The same wizard, also non-interactive
+    $ penthera <folder>              Check a project: code, packages and AI tool setup (penthera .)
     $ penthera <url>                 Scan a live URL (black-box)
-    $ penthera --repo <path>         Scan a local repo (white-box)
+    $ penthera --repo <path>         Scan a repo's code only (white-box)
     $ penthera <url> --repo <path>   Full scan (both)
     $ penthera agents [path]         Audit AI agent config: skills, MCP, hooks (offline)
     $ penthera deps [path]           What your npm and Python dependencies can do (offline)
@@ -218,6 +219,7 @@ const HELP = `
         --version           Show version
 
   ${dim("Examples")}
+    $ penthera .
     $ penthera https://myapp.com
     $ penthera https://myapp.com --recon --deep
     $ penthera http://localhost:3000 --offline
@@ -598,7 +600,18 @@ export async function run() {
   }
 
   let url = null;
-  if (positionals[0] && !agentsMode) {
+  // `penthera <folder>`: code, packages and AI tool setup in one run (src/cli/project.js).
+  const folder = positionals[0] && !agentsMode ? folderFromArg(positionals[0]) : null;
+  if (folder) {
+    const problem = folder.error
+      || (opts.repo ? "Give the folder once: `penthera <folder>` or --repo <path>, not both." : null)
+      || (positionals.length > 1 ? `One folder at a time, got: ${positionals.join(" ")}` : null);
+    if (problem) {
+      printError(problem);
+      process.exit(2);
+    }
+    opts.repo = folder.path;
+  } else if (positionals[0] && !agentsMode) {
     const target = targetFromArg(positionals[0]);
     if (target.error) {
       printError(target.error);
@@ -741,6 +754,21 @@ export async function run() {
         library: opts.library ? true : opts["no-library"] ? false : undefined,
       });
       results.push(repoResult);
+      if (folder) {
+        const { scanProjectParts } = await import("./cli/project.js");
+        const parts = await scanProjectParts(repo, { onPhase: scanOpts.onPhase });
+        for (const n of repoResult.coverage?.notRun || []) {
+          // The folders, cut for the report; the count is of all of them.
+          n.nested = (parts.nested[n.id] || []).slice(0, 200);
+          n.nestedCount = parts.nested[n.id]?.length || 0;
+        }
+        if (parts.notChecked.length) {
+          repoResult.notChecked = [...(repoResult.notChecked || []), ...parts.notChecked];
+          // Packages it cannot read: `penthera deps` would only fail, so it is no next step.
+          for (const n of repoResult.coverage?.notRun || []) if (n.id === "deps") n.unreadable = true;
+        }
+        results.push(...parts.results);
+      }
     }
 
     if (agentsMode) {
@@ -771,6 +799,8 @@ export async function run() {
   }
 
   const merged = mergeResults(results);
+  // One project, one target: not the same folder named once per check.
+  if (folder) merged.target = results[0].target;
   // The salt of the secret tags (`valueTags`), so this report can be a baseline. Not a secret.
   if (merged.findings.some((f) => Array.isArray(f.valueTags))) merged.secretTagSalt = tagSalt();
   let plainSuppressed = 0;
@@ -900,6 +930,10 @@ export async function run() {
   const fixes = repo ? await fixLine(repo, merged.findings) : null;
   const reach = reachLines(results);
   if (plainSuppressed) reach.unshift(`${plainSuppressed} finding${plainSuppressed === 1 ? " here is" : "s here are"} suppressed, but a plain scan counts everything. Add --memory to apply suppressions.`);
+  if (merged.deps) {
+    const { KNOWN_VULNS_LIMIT, notInstalledLimit } = await import("./cli/deps.js");
+    reach.push(KNOWN_VULNS_LIMIT, ...notInstalledLimit(merged.deps));
+  }
   merged.brief = buildBrief(merged, { reports: briefReports(opts), fixes, limits: reach });
   const custom = customReport(merged, opts, { version: pkg.version, template: reportCtx.template });
 

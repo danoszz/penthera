@@ -55,10 +55,25 @@ describe("buildReadiness", () => {
   });
 
   it("uses scan evidence for technical measures", () => {
-    // e = secure dev / vuln handling: probes ran, no findings → tested-clean → met
+    // e = secure dev / vuln handling: probes ran, no findings. A scan sees part of
+    // the measure, so on its own it is partial; with the owner's yes it is met.
     const scan = { executedProbes: ["openapi", "sensitive-files", "cors", "security-headers"], findings: [] };
     const r = buildReadiness(scan, { jurisdiction: NL });
-    expect(r.measures.find((m) => m.id === "e").status).toBe("met");
+    expect(r.measures.find((m) => m.id === "e").status).toBe("partial");
+    const both = buildReadiness(scan, { answers: { answers: { e1: { answer: "yes" } } }, jurisdiction: NL });
+    expect(both.measures.find((m) => m.id === "e").status).toBe("met");
+  });
+
+  it("never calls a measure met because of a scan alone", () => {
+    const everything = ["retirejs", "secret-scanning", "runtime-advisories", "dependency-scan", "openapi", "tls", "auth-hardening", "trust-boundary", "code-sinks"];
+    const r = buildReadiness({ executedProbes: everything, findings: [] }, { jurisdiction: NL });
+    expect(r.measures.filter((m) => m.status === "met")).toEqual([]);
+  });
+
+  it("does not count a secret scan as a supply-chain check", () => {
+    const d = (probes) => buildReadiness({ executedProbes: probes, findings: [] }, { jurisdiction: NL }).measures.find((m) => m.id === "d").status;
+    expect(d(["secret-scanning", "runtime-advisories"])).toBe("not-assessed");
+    expect(d(["dependency-scan"])).toBe("partial");
   });
 
   it("attaches provenance to every evidence item", () => {

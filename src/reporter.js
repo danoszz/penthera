@@ -9,7 +9,7 @@ import { resolveWstgTags } from "../lib/owasp-wstg.js";
 import { referencesFor } from "../lib/references.js";
 import { formatDepsTerminal, uncheckedDeps } from "../lib/deps/report.js";
 import { describeCoverage } from "../lib/coverage.js";
-import { nothingClaim, notRead, siteUnread, SITE_NOT_READ } from "./report/unread.js";
+import { nothingClaim, notRead, siteUnread, SITE_NOT_READ, gapsText } from "./report/unread.js";
 import { firstScreen } from "./report/first-screen.js";
 import { hintCommand } from "./utils/invocation.js";
 import { giantsTerminalLines, foundByText } from "./report/giants.js";
@@ -411,6 +411,7 @@ export function printReport(raw, opts = {}) {
     else if (un) w(`  ${c.yellow(`${un.total - un.missing} of ${un.total} packages read`)}, nothing found in those (see above).`);
     else if (nothingToAssess(result)) w(`  ${c.yellow("Not checked")}: no agent config was read. See "Not read" above.`);
     else if (nothingClaim(result)) w(`  ${c.yellow("Not checked")}: ${nothingClaim(result)}`);
+    else if (result.brief?.gaps?.length) w(`  ${c.yellow("No findings")}${printable(gapsText(result.brief.gaps))}.`);
     else w(`  ${c.green("No findings")}.`);
     w("");
   }

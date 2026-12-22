@@ -41,10 +41,15 @@ describe("scanSecrets: third-party folders", () => {
       put(dir, "libs/site-packages/pkg/mod.py", leak);
       put(dir, "src/__pycache__/x.py", leak);
       put(dir, ".obsidian/plugins/p/main.js", leak);
-      // A virtualenv under a name not on the list is found by its pyvenv.cfg.
+      // A virtualenv under a name not on the list is found by its layout, and only its own folders are skipped.
       put(dir, "py311/pyvenv.cfg", "home = /usr/bin\n");
-      put(dir, "py311/lib/y.py", leak);
-      expect(scanSecrets(dir).map((f) => f.url)).toEqual(["app.py"]);
+      put(dir, "py311/bin/python3", "");
+      put(dir, "py311/lib/python3.11/site-packages/y.py", leak);
+      put(dir, "py311/mine.py", leak);
+      // A pyvenv.cfg alone hides nothing.
+      put(dir, "services/api/pyvenv.cfg", "home = /usr/bin\n");
+      put(dir, "services/api/lib/pay.py", leak);
+      expect(scanSecrets(dir).map((f) => f.url).sort()).toEqual(["app.py", "py311/mine.py", "services/api/lib/pay.py"]);
     });
   });
 });

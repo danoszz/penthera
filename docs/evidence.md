@@ -38,9 +38,9 @@ penthera --cra-init cra.json && penthera --cra cra.json   # CRA Article 14 timel
 penthera --repo . --aibom aibom.cdx.json                  # CycloneDX 1.6 AI-BOM
 ```
 
-The questionnaire helper answers each question from your scan and
-self-assessment, cites the evidence, and marks anything it cannot map as
-`NEEDS HUMAN INPUT` instead of guessing. The details are in the
+The questionnaire helper drafts an answer only from your own self-assessment,
+quotes the question it rests on, and marks the rest as `NEEDS HUMAN INPUT`. A
+scan never answers a question by itself, and it is not a penetration test. The details are in the
 [NIS2](compliance-nis2.md) and [CRA and AI-BOM](compliance-cra.md) guides.
 
 What it does not do:
@@ -109,6 +109,9 @@ symlinked files.
   rewritten manifest with their own key), so it fails with status
   `unverified`. A manifest that declares a signature with no `.sig` file
   fails too.
+- A bundle holds no folders of your machine: the project appears under its own
+  name, your home folder as `~`, and the signing key as `[local path]`. Read it
+  before you share it all the same: it lists your open findings.
 - An unsigned bundle passes with an `UNSIGNED` warning. Pass
   `--require-signature` (with `--allowed-signers`) to make it fail.
 - A scan is a snapshot. The bundle is evidence of what Penthera saw at

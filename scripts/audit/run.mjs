@@ -116,7 +116,13 @@ const BENCH_MAX_DROP = 0.02;
 // deep review, `penthera diff`, the maker and Supabase rules with their docs, and
 // the 2.5.0 changelog section (about 30 KB unpacked). Was 1_250_000 / 3_550_000 / 370.
 // Same standing rule (under 5 MB unpacked).
-const PACK_BUDGET = { packedBytes: 1_300_000, unpackedBytes: 3_700_000, files: 370 };
+// Raised for 2.6 (22 Dec 2026): main after 2.5.0 already packs 1,341,982 B and
+// 3,856,050 B unpacked in 373 files, over the old line. `penthera <folder>` and the
+// honest verdict line add 7,804 B packed, 24,020 B unpacked and two files
+// (1,349,786 / 3,880,070 / 375, npm pack on the branch). Room is kept for the rest
+// of the 2.6 batch. Was 1_300_000 / 3_700_000 / 370. Same standing rule (under 5 MB
+// unpacked).
+const PACK_BUDGET = { packedBytes: 1_400_000, unpackedBytes: 4_000_000, files: 385 };
 
 /** Paths the npm package may contain. Anything else fails the packaging gate. */
 const PACK_ALLOW = [

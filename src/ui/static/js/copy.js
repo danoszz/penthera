@@ -122,7 +122,7 @@ export function verdict({ counts, open, top, scanned, when, unread, nothing, sup
   if (open) return { level: "ok", text: `Nothing blocks a launch. ${open === 1 ? "1 smaller thing is" : `${open} smaller things are`} worth fixing.`, sub: from, top };
   if (suppressed) return { level: "ok", text: `${suppressed} suppressed.`, sub: from };
   if (nothing) return { level: "clear", text: "Nothing to assess.", sub: "The check read nothing here. This is not a clean result." };
-  return { level: "clear", text: "Nothing open. The last check found no problems.", sub: from };
+  return { level: "clear", text: "Nothing open in what the last check read.", sub: from };
 }
 
 // ── AI mode (docs/ai-mode.md) ────────────────────────────────────────────
