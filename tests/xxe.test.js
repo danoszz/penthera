@@ -96,7 +96,7 @@ def upload():
 
   it("a parse of request data with the default parser is a possible match (lxml before 5.0)", () => {
     const hits = see(`from lxml import etree\nfrom flask import request\ndef x():\n    return etree.fromstring(request.data)\n`, "a.py");
-    expect(hits).toEqual([{ line: 4, what: "lxml fromstring() of request data with the default parser", tainted: true, confidence: "potential" }]);
+    expect(hits).toEqual([{ line: 4, what: "lxml fromstring() of request data with the default parser (lxml before 5.0 loads external entities)", tainted: true, confidence: "potential", fixedByDefault: true }]);
   });
 
   it("reads lxml aliases and imported functions", () => {
@@ -324,5 +324,60 @@ describe("work per file is bounded", () => {
     const small = Math.max(time(2000), 5);
     const big = time(8000);
     expect(big).toBeLessThan(small * 12);
+  });
+});
+
+describe("what the blind review of 22 December found", () => {
+  const PY = "from flask import request\nfrom lxml import etree\n";
+  const dbf = (body) => `import javax.xml.parsers.*;\nclass A { void a(InputStream in) throws Exception {\n DocumentBuilderFactory dbf = DocumentBuilderFactory.newInstance();\n ${body}\n dbf.newDocumentBuilder().parse(in); } }\n`;
+
+  it("reads one long name with dollar signs in linear time", () => {
+    const text = `class A { DocumentBuilderFactory f; String ${"a$".repeat(500_000)} = 1; }`;
+    expect(cpuMs(() => see(text, "A.java"))).toBeLessThan(3_000);
+  });
+
+  it("accepts a factory hardened the way OWASP shows it, one variable reused for every feature", () => {
+    const steps = ["disallow-doctype-decl", "load-external-dtd"].map((f, i) => `${i ? "" : "String "}FEATURE = "http://apache.org/xml/features/${f}"; dbf.setFeature(FEATURE, ${i === 0});`).join("\n ");
+    expect(see(dbf(steps), "A.java")).toEqual([]);
+    // The name still holds something else when the call is made.
+    expect(lines(dbf('String F = "x"; dbf.setFeature(F, true); F = "http://apache.org/xml/features/disallow-doctype-decl";'), "A.java")).toEqual([3]);
+  });
+
+  it("accepts a feature built from parts, and features set in a loop over a map", () => {
+    expect(see(dbf('String P = "http://apache.org/xml/features/"; dbf.setFeature(P + "disallow-doctype-decl", true);'), "A.java")).toEqual([]);
+    expect(see(dbf('var F = Map.of("http://apache.org/xml/features/disallow-doctype-decl", true); for (var e : F.entrySet()) dbf.setFeature(e.getKey(), e.getValue());'), "A.java")).toEqual([]);
+  });
+
+  it("reads XMLReaderFactory", () => {
+    const reader = (body) => `class A { void a() { XMLReader r = XMLReaderFactory.createXMLReader(); ${body} r.parse(x); } }`;
+    expect(lines(reader(""), "A.java")).toEqual([1]);
+    expect(see(reader('r.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);'), "A.java")).toEqual([]);
+  });
+
+  it("reads the setting in the parse call itself, and \"internal\"", () => {
+    for (const call of ["etree.iterparse(request.stream, resolve_entities=False)", 'etree.iterparse(request.stream, events=("end",), resolve_entities="internal")', "etree.fromstring(request.data, etree.XMLParser(resolve_entities='internal'))"]) expect(see(`${PY}x = ${call}\n`, "a.py"), call).toEqual([]);
+    expect(see(`${PY}etree.set_default_parser(etree.XMLParser(resolve_entities=False))\nx = etree.fromstring(request.data)\n`, "a.py")).toEqual([]);
+    // Only words in a string, no setting.
+    expect(lines(`${PY}x = etree.iterparse(request.stream, tag="resolve_entities=False")\n`, "a.py")).toEqual([3]);
+  });
+
+  it("is high only where lxml's default stayed unsafe until 6.1", () => {
+    const severity = (call) => scanXxe(repo({ "a.py": `${PY}x = ${call}\n` }))[0]?.severity;
+    expect(severity("etree.fromstring(request.data)")).toBe("medium");
+    expect(severity("etree.iterparse(request.stream)")).toBe("high");
+    expect(severity("etree.fromstring(request.data, etree.ETCompatXMLParser())")).toBe("high");
+    expect(severity("etree.fromstring(request.data, etree.XMLParser(resolve_entities=True))")).toBe("high");
+  });
+
+  it("follows a multi-line import, a typed Request and an option set on its own line", () => {
+    expect(lines("from flask import request\nfrom lxml import (\n    etree,\n    html,\n)\nx = etree.fromstring(request.data)\n", "a.py")).toEqual([6]);
+    expect(lines("from lxml import etree\nasync def up(req: Request):\n    body = await req.body()\n    return etree.fromstring(body)\n", "a.py")).toEqual([4]);
+    expect(lines('const libxmljs = require("libxmljs");\nconst o = {};\no.noent = true;\nlibxmljs.parseXml(x, o);\n', "a.js")).toEqual([3]);
+    expect(see('const libxmljs = require("libxmljs");\nif (o.noent == true) stop();\n', "a.js")).toEqual([]);
+  });
+
+  it("says the rest of the Java code was not checked, beside a finding in it", async () => {
+    const result = await scanRepo(repo({ "A.java": dbf("") }));
+    expect(buildBrief(result).verdict_line ?? JSON.stringify(buildBrief(result))).toContain("the rest of the code in 1 Java file");
   });
 });

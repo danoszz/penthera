@@ -9,6 +9,6 @@ section: Fixed
   agent commands, still hides glued matches, so it hides at least what it hid
   before. Keys after `=`, `:`,
   quotes, backticks, `Bearer `, a line start, a URL parameter, a dash or an
-  underscore still report. The scanner now agrees with the output scrubber,
+  underscore still report. `penthera agents` and the hook use the same rule. The scanner now agrees with the output scrubber,
   which already skipped glued matches. The internal audit's accepted entry for
   the made-up word in `tests/scrub.test.js` is gone, since nothing fires there.
