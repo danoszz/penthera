@@ -141,6 +141,10 @@ const RULES = {
     why: "Without a state check, someone can send a link that logs a visitor into the attacker's account.",
     act: "Store a random state in a cookie before the redirect and compare it in the callback, or let your auth library run the flow.",
   },
+  "xml-external-entities": {
+    why: "If a visitor's XML reaches this parser, it can make your server read local files or call internal addresses.",
+    act: "Turn off external entities and DTDs in the parser, or use one that never loads them.",
+  },
   "crypto-rsa-short-key": {
     why: "An RSA key this short can be broken today with rented computers, so what it signs or protects is open.",
     act: "Make a new key of 2048 bits or more, or an elliptic-curve key, and retire the old one.",
@@ -169,11 +173,6 @@ const CATEGORIES = {
     why: "If a visitor's input reaches this call, they can make your server run their own commands.",
     act: "Pass arguments as a list (execFile, spawn without a shell) and never build a command from request data.",
   },
-  // eval, Function, vm (a code-pattern finding's `pattern`, else its category).
-  "code-pattern": {
-    why: "If a visitor's input reaches this call, they can make your server run their own code.",
-    act: "Do not pass request data to eval, Function, vm or exec; parse it instead.",
-  },
   cors: {
     why: "Other websites could call your API with your signed-in users' cookies and read the answers.",
     act: "Allow only your own origins, and never reflect the Origin header together with credentials.",
@@ -196,10 +195,52 @@ const CATEGORIES = {
   },
 };
 
+// A code-pattern finding, by its `pattern`. Each pattern has its own line, or
+// none: a pattern missing here gets no line, never a sibling's (the CORS item
+// once carried the eval line, seen on tests/fixtures/fix/next).
+const CODE_PATTERNS = {
+  eval: {
+    why: "If a visitor's input reaches this call, they can make your server run their own code.",
+    act: "Do not pass request data to eval, Function or vm; parse it instead.",
+  },
+  "command-injection": CATEGORIES["command-injection"],
+  "sql-injection": {
+    why: "If a visitor's input reaches this query, they can read, change or delete the data in your database.",
+    act: "Pass values as query parameters, and never build the SQL text from request data.",
+  },
+  "path-traversal": {
+    why: "If a visitor's input reaches this path, they can read or write files outside the folder you meant.",
+    act: "Resolve the path against a fixed folder and check it stays inside, or map names to files with an allowlist.",
+  },
+  deserialization: {
+    why: "If a visitor's data reaches this loader, it can build objects that run code on your server.",
+    act: "Load untrusted data with json or yaml.safe_load, never with pickle, marshal or an unsafe yaml.load.",
+  },
+  innerHTML: {
+    why: "If a visitor's input reaches this HTML, they can run their own script in other users' browsers.",
+    act: "Set text with textContent, or clean the HTML with a sanitizer such as DOMPurify before you insert it.",
+  },
+  "cors-wildcard": {
+    why: "Any website can call this API from a visitor's browser and read the answers.",
+    act: "Replace the \"*\" fallback with a list of your own origins.",
+  },
+  "error-leak": {
+    why: "Error details sent to the visitor can show file paths, queries and versions that help someone attack you.",
+    act: "Log the error on the server, and send the visitor a short generic message.",
+  },
+  "json-parse-unguarded": {
+    why: "A visitor who sends broken JSON can make this route throw, and an unhandled throw can crash or stall it.",
+    act: "Wrap JSON.parse in try and catch, and answer bad input with a 400.",
+  },
+};
+
+/** The patterns with a line of their own, for the mapping test in tests/brief-rule-text.test.js. */
+export const CODE_PATTERN_LINES = CODE_PATTERNS;
+
 const ruleId = (f) => String(f.rule || f.templateId || "");
 
 /** Every line in the table, for the voice checks in tests/brief-plain.test.js. */
-export const PLAIN_LINES = [SECRET, ...SECRETS.map(([, v]) => v), ...Object.values(RULES), ...Object.values(CATEGORIES)];
+export const PLAIN_LINES = [SECRET, ...SECRETS.map(([, v]) => v), ...Object.values(RULES), ...Object.values(CATEGORIES), ...Object.values(CODE_PATTERNS)];
 
 /**
  * { why, act } for a finding, or null when the table does not know it.
@@ -207,11 +248,13 @@ export const PLAIN_LINES = [SECRET, ...SECRETS.map(([, v]) => v), ...Object.valu
  */
 export function plainWords(f) {
   if (!f) return null;
-  const byRule = RULES[ruleId(f)] || RULES[f.category];
+  const own = (table, key) => (key != null && Object.hasOwn(table, key) ? table[key] : null);
+  const byRule = own(RULES, ruleId(f)) || own(RULES, f.category);
   if (byRule) return byRule;
   if (f.source === "secret-scan" || f.category === "secrets") {
     const title = String(f.title || "");
     return SECRETS.find(([re]) => re.test(title))?.[1] || SECRET;
   }
-  return CATEGORIES[f.pattern] || CATEGORIES[f.category] || null;
+  if (f.category === "code-pattern") return Object.hasOwn(CODE_PATTERNS, f.pattern) ? CODE_PATTERNS[f.pattern] : null;
+  return (Object.hasOwn(CATEGORIES, f.pattern) && CATEGORIES[f.pattern]) || (Object.hasOwn(CATEGORIES, f.category) && CATEGORIES[f.category]) || null;
 }

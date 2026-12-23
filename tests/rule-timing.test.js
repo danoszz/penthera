@@ -19,6 +19,7 @@ import { redactCommand } from "../lib/agents/redact.js";
 import { missingCheckHits } from "../lib/whitebox/missing-checks.js";
 import { sessionAuthHits } from "../lib/whitebox/session-auth.js";
 import { cryptoSightings } from "../lib/whitebox/crypto-inventory.js";
+import { xxeSightings } from "../lib/whitebox/xxe.js";
 import { uncheckedActions } from "../lib/whitebox/server-actions.js";
 import { findSinks } from "../lib/whitebox/code-sinks.js";
 import { checkWorkflow } from "../lib/whitebox/workflows.js";
@@ -51,6 +52,9 @@ const SCANNERS = [
   { name: "repo: crypto inventory (JS)", file: "lib/whitebox/crypto-inventory.js", run: (t) => cryptoSightings(t, "a.ts"), heads: ["", `const k = { name: "RSASSA-PKCS1-v1_5", `] },
   { name: "repo: crypto inventory (Go)", file: "lib/whitebox/crypto-inventory.js", run: (t) => cryptoSightings(t, "a.go"), heads: ["", "cfg := &tls.Config{CurvePreferences: []tls.CurveID{"] },
   { name: "repo: crypto inventory (Python)", file: "lib/whitebox/crypto-inventory.js", run: (t) => cryptoSightings(t, "a.py"), heads: ["", "k = rsa.generate_private_key("] },
+  { name: "repo: XML parsers (JS)", file: "lib/whitebox/xxe.js", run: (t) => xxeSightings(t, "a.ts"), heads: ["", `import lx from "libxmljs";\nexport async function POST(req) {\n  lx.parseXml(await req.text(), { noent: true });\n`] },
+  { name: "repo: XML parsers (Python)", file: "lib/whitebox/xxe.js", run: (t) => xxeSightings(t, "a.py"), heads: ["", "from lxml import etree\ndata = request.data\n"] },
+  { name: "repo: XML parsers (Java)", file: "lib/whitebox/xxe.js", run: (t) => xxeSightings(t, "A.java"), heads: ["", "DocumentBuilderFactory dbf = DocumentBuilderFactory.newInstance();\n"] },
   { name: "repo: crypto inventory (config)", file: "lib/whitebox/crypto-inventory.js", run: (t) => cryptoSightings(t, "nginx.conf"), heads: ["", "bind :443 ssl "] },
   { name: "repo: server actions", file: "lib/whitebox/server-actions.js", run: (t) => uncheckedActions(t), heads: ["", `"use server";\nexport async function save(form) {\n`] },
   { name: "repo: code sinks", file: "lib/whitebox/code-sinks.js", run: (t) => findSinks(t), heads: ["", `const { exec } = require("child_process");\napp.get("/", (req, res) => {\n`] },

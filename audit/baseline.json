@@ -66,13 +66,6 @@
         "reason": "Deliberate fixture: made-up values that check the three secret rules added in 2.5 (connection string, hardcoded fallback, JWT hardcoded key) report them (tests/mythos-batch-5.test.js). Never a real credential."
       },
       {
-        "fingerprint": "73de96ec26627430",
-        "severity": "critical",
-        "title": "OpenAI API key (legacy format) in source",
-        "location": "tests/scrub.test.js",
-        "reason": "Not a key: a made-up compound word that begins with `risk-`, in a test that checks the scrubber leaves ordinary prose alone (tests/scrub.test.js). The `sk-` inside `risk-` matches the legacy OpenAI key shape."
-      },
-      {
         "fingerprint": "ff9853e395b8d098",
         "severity": "high",
         "title": "Secret with a hardcoded fallback in source",
@@ -85,6 +78,20 @@
         "title": "Hardcoded password in source",
         "location": "tests/vercel-main-nov10.test.js",
         "reason": "Deliberate fixture: a fake password a test writes to a temp folder (tests/vercel-main-nov10.test.js). Never a real credential."
+      },
+      {
+        "fingerprint": "645902e09635f7a1",
+        "severity": "high",
+        "title": "path-traversal in src/ui/server.js",
+        "location": "src/ui/server.js",
+        "reason": "Not request data: the settings file's path is set when the dashboard starts, never by a request. Another function in this file reuses the name `file` for something looked up from the request URL, and the rule follows names per file."
+      },
+      {
+        "fingerprint": "6dce3cd1180e94d6",
+        "severity": "high",
+        "title": "path-traversal in bench/front-door/acceptance.mjs",
+        "location": "bench/front-door/acceptance.mjs",
+        "reason": "Not request data: a self-test that reads and writes in its own temporary folder. The rule follows names per file, and the same file has a mock server that reads requests. Not in the npm package."
       }
     ],
     "agents": [],
@@ -110,13 +117,6 @@
         "title": "JWT secret assignment in source",
         "location": "tests/fixtures/fix/next/app/api/login/route.ts",
         "reason": "Deliberate fixture: a fake hardcoded secret that the secret-to-env fix recipe moves to an environment variable (tests/fix.test.js). Never a real credential."
-      },
-      {
-        "fingerprint": "73de96ec26627430",
-        "severity": "critical",
-        "title": "OpenAI API key (legacy format) in source",
-        "location": "tests/scrub.test.js",
-        "reason": "Not a key: a made-up compound word that begins with `risk-`, in a test that checks the scrubber leaves ordinary prose alone (tests/scrub.test.js). The `sk-` inside `risk-` matches the legacy OpenAI key shape."
       },
       {
         "fingerprint": "ca8eac4d369ae53a",

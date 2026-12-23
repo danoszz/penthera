@@ -22,6 +22,7 @@ import { SUPABASE_RULES } from "../../lib/whitebox/supabase.js";
 import { MISSING_CHECK_RULES } from "../../lib/whitebox/missing-checks.js";
 import { SESSION_AUTH_RULES } from "../../lib/whitebox/session-auth.js";
 import { CRYPTO_RULES } from "../../lib/whitebox/crypto-inventory.js";
+import { XXE_RULES } from "../../lib/whitebox/xxe.js";
 import { SERVER_ACTION_RULE } from "../../lib/whitebox/server-actions.js";
 import { runtimeAdvisoriesForRepo, runtimeAdvisoriesForResponse } from "../../lib/advisories/index.js";
 import { stampProvenance } from "../../lib/provenance.js";
@@ -266,7 +267,7 @@ function coverageOf(c) {
 
 // Rule ids that scan checks set on a finding (`templateId`) without a template file,
 // with the category their references come from.
-const FINDING_RULES = { [OPENAPI_EXPOSED_RULE]: "exposure", [SERVER_ACTION_RULE]: "auth", ...WORKFLOW_RULES, ...SUPABASE_RULES, ...MISSING_CHECK_RULES, ...SESSION_AUTH_RULES, ...CRYPTO_RULES };
+const FINDING_RULES = { [OPENAPI_EXPOSED_RULE]: "exposure", [SERVER_ACTION_RULE]: "auth", ...WORKFLOW_RULES, ...SUPABASE_RULES, ...MISSING_CHECK_RULES, ...SESSION_AUTH_RULES, ...CRYPTO_RULES, ...XXE_RULES };
 
 function explain(id) {
   if (/^pf-[0-9a-f]+$/.test(id)) {

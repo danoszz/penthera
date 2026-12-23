@@ -82,7 +82,9 @@ export function gapsOf(results, { paths = true } = {}) {
       const languages = (u.languages || []).map((l) => String(l.language).replace(/[^\w#+ ]/g, "").slice(0, 20));
       const names = languages.length > 2 ? "" : `${languages.join(" and ")} `;
       const where = paths && u.paths?.length ? ` (${nameSpan(u.paths[0])}${u.count > 1 ? `, and ${u.count - 1} more` : ""})` : "";
-      out.push(`the code in ${u.count} ${names}${u.count === 1 ? "file" : "files"}${where}`);
+      // The XML rule reads Java, so beside its finding the verdict says what is left.
+      const partly = languages.length === 1 && languages[0] === "Java" && (r.findings || []).some((f) => f.templateId === "xml-external-entities" && /\.java$/i.test(String(f.file || f.url || "")));
+      out.push(`${partly ? "the rest of the code" : "the code"} in ${u.count} ${names}${u.count === 1 ? "file" : "files"}${where}`);
     }
     const repos = r.coverage?.nestedRepos;
     if (Number.isInteger(repos?.count) && repos.count > 0) {
