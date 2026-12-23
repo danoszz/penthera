@@ -12,6 +12,7 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
+import { pathToFileURL } from "node:url";
 const CPU_TIME = resolve("tests/fixtures/cpu-time.js"); // the children measure CPU time, not wall-clock time
 import { findSinks, taintedNames } from "../lib/whitebox/code-sinks.js";
 import { parameterTaint } from "../lib/whitebox/library.js";
@@ -31,9 +32,9 @@ async function fromMain(file) {
   const d = mkdtempSync(join(tmpdir(), "penthera-main-"));
   const dir = resolve(file, "..");
   const src = spawnSync("git", ["show", `origin/main:${file}`], { encoding: "utf-8" }).stdout
-    .replace(/from "(\.{1,2}\/[^"]+)"/g, (_, f) => `from ${JSON.stringify(resolve(dir, f))}`);
+    .replace(/from "(\.{1,2}\/[^"]+)"/g, (_, f) => `from ${JSON.stringify(pathToFileURL(resolve(dir, f)).href)}`);
   writeFileSync(join(d, "m.mjs"), src);
-  return import(join(d, "m.mjs"));
+  return import(pathToFileURL(join(d, "m.mjs")).href);
 }
 
 describe("app mode: request data is followed with no length or round cap", () => {
@@ -58,7 +59,7 @@ describe("app mode: request data is followed with no length or round cap", () =>
   it("at the 4 MiB cap: chains, statements and lists of every kind stay fast", () => {
     const lib = resolve("lib/whitebox/code-sinks.js");
     const r = spawnSync(process.execPath, ["--input-type=module", "-e", `
-      const { taintedNames } = await import(${JSON.stringify(lib)});
+      const { taintedNames } = await import(${JSON.stringify(pathToFileURL(lib).href)});
       const N = 4 * 1024 * 1024;
       const cases = {
         "a=a= in one statement": "a=".repeat(N / 2) + "req.body;",
@@ -68,7 +69,7 @@ describe("app mode: request data is followed with no length or round cap", () =>
         "reverse chain": Array.from({ length: 300000 }, (_, i) => "v" + i + " = v" + (i + 1) + ";").join("\\n") + "\\nv300000 = req.body;",
         "open braces": "const {".repeat(N / 7),
       };
-      const { cpuNow } = await import(${JSON.stringify(CPU_TIME)});
+      const { cpuNow } = await import(${JSON.stringify(pathToFileURL(CPU_TIME).href)});
       const out = {};
       for (const [k, t] of Object.entries(cases)) { const s = cpuNow(); const n = taintedNames(t).size; out[k] = { ms: cpuNow() - s, n }; }
       console.log(JSON.stringify(out));`], { encoding: "utf-8", timeout: 120_000, maxBuffer: 1 << 24 });
@@ -128,7 +129,7 @@ describe("library mode: no silent caps; past the budget the file is incomplete",
   it("at the 4 MiB cap: library mode stays within the run's time", () => {
     const sinks = resolve("lib/whitebox/code-sinks.js");
     const r = spawnSync(process.execPath, ["--input-type=module", "-e", `
-      const { findSinks } = await import(${JSON.stringify(sinks)});
+      const { findSinks } = await import(${JSON.stringify(pathToFileURL(sinks).href)});
       const CP = 'const cp = require("child_process");\\n';
       const N = 4 * 1024 * 1024;
       const cases = {
@@ -138,7 +139,7 @@ describe("library mode: no silent caps; past the budget the file is incomplete",
         "for-of": "exports.run = (cmd) => {\\n" + "for (const {a} of b) c;\\n".repeat(N / 25) + "cp.exec(cmd); };",
         "blank lines": "exports.run = (cmd) => { const c = cmd" + "\\n".repeat(N - 200) + "; cp.exec(c); };",
       };
-      const { cpuNow } = await import(${JSON.stringify(CPU_TIME)});
+      const { cpuNow } = await import(${JSON.stringify(pathToFileURL(CPU_TIME).href)});
       const out = {};
       for (const [k, t] of Object.entries(cases)) { const s = cpuNow(); findSinks(CP + t, { library: true, onIncomplete: () => {} }); out[k] = cpuNow() - s; }
       console.log(JSON.stringify(out));`], { encoding: "utf-8", timeout: 180_000, maxBuffer: 1 << 24 });
@@ -192,12 +193,12 @@ describe("library mode: functions are found whatever the length of their types a
   it("at the 4 MiB cap: typed arrows, nested arrows, ternaries and `():` runs stay fast", () => {
     const sinks = resolve("lib/whitebox/code-sinks.js");
     const r = spawnSync(process.execPath, ["--input-type=module", "-e", `
-      const { findSinks } = await import(${JSON.stringify(sinks)});
+      const { findSinks } = await import(${JSON.stringify(pathToFileURL(sinks).href)});
       const CP = 'const cp = require("child_process");\\nexport function q(c) { cp.exec(c); }\\n';
       const N = 4 * 1024 * 1024;
       const cases = { "():": "():".repeat(N / 3), "nested arrows": "a => ".repeat(N / 5) + "1", "typed arrows": "(a): T => ".repeat(N / 10) + "1",
         "ternaries": "x = " + "f(a) ? g(b) : ".repeat(N / 14) + "1;", "long return type": "export function r(c): " + "A|".repeat(N / 2) + "B { cp.exec(c); }" };
-      const { cpuNow } = await import(${JSON.stringify(CPU_TIME)});
+      const { cpuNow } = await import(${JSON.stringify(pathToFileURL(CPU_TIME).href)});
       const out = {};
       for (const [k, t] of Object.entries(cases)) { const s = cpuNow(); findSinks(CP + t, { library: true, onIncomplete: () => {} }); out[k] = cpuNow() - s; }
       console.log(JSON.stringify(out));`], { encoding: "utf-8", timeout: 180_000, maxBuffer: 1 << 24 });
