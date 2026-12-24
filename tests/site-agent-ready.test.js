@@ -9,6 +9,8 @@ import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import { mkdtempSync, rmSync, readFileSync, readdirSync, statSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
+import { createHash } from "node:crypto";
+import { gunzipSync } from "node:zlib";
 import { buildSite, siteVersion } from "../site/build.mjs";
 import { apiErrorCodes, undescribedCodes, jsonLd } from "../site/agent-ready.mjs";
 import { serve } from "../site/serve.mjs";
@@ -379,5 +381,38 @@ describe("llms.txt", () => {
     expect(section).toContain("over stdio");
     const pins = [...llms.matchAll(/penthera@(\d[\w.-]*)/g)].map((m) => m[1]);
     expect(new Set(pins)).toEqual(new Set([SITE_V]));
+  });
+});
+
+describe("the Agent Skill at its well-known address", () => {
+  const DIR = "/.well-known/agent-skills";
+
+  it("is listed with the checksum of the archive that is served", async () => {
+    const res = await fetch(`${base}${DIR}/index.json`);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toContain("application/json");
+    expect(res.headers.get("access-control-allow-origin")).toBe("*");
+    const [skill] = (await res.json()).skills;
+    expect(skill).toMatchObject({ name: "penthera", type: "archive" });
+    const file = await fetch(new URL(skill.url, base));
+    expect(file.headers.get("content-type")).toBe("application/gzip");
+    const bytes = Buffer.from(await file.arrayBuffer());
+    expect(skill.digest).toBe(`sha256:${createHash("sha256").update(bytes).digest("hex")}`);
+  });
+
+  it("holds the plugin's copy of the skill, byte for byte, and only Markdown", () => {
+    const tar = gunzipSync(readFileSync(join(out, DIR, "penthera.tar.gz")));
+    const files = {};
+    for (let at = 0; tar[at];) {
+      const name = tar.toString("utf8", at, at + 100).replace(/\0.*$/s, "");
+      const size = parseInt(tar.toString("utf8", at + 124, at + 135), 8);
+      files[name] = tar.toString("utf8", at + 512, at + 512 + size);
+      at += 512 + Math.ceil(size / 512) * 512;
+    }
+    const src = join(ROOT, "plugin", "skills", "penthera");
+    const want = readdirSync(src, { recursive: true }).map((n) => String(n).replace(/\\/g, "/")).filter((n) => statSync(join(src, n)).isFile()).sort();
+    expect(Object.keys(files)).toEqual(want);
+    expect(want.every((n) => n.endsWith(".md"))).toBe(true);
+    for (const n of want) expect(files[n], n).toBe(readFileSync(join(src, n), "utf8"));
   });
 });
