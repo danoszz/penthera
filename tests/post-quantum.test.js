@@ -10,6 +10,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync, symlinkSync } from "node
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { selfSignedCert, issueCert } from "./fixtures/tls/cert.js";
+import { cpuMs } from "./fixtures/cpu-time.js";
 import {
   keyExchangeVerdict, keyExchangeFinding, pqGroupList, pqConnectOptions, runtimePqGroups, readKeyExchange, BROWSER_GROUPS, PQ_HYBRID_GROUP,
 } from "../lib/tls-pq.js";
@@ -317,15 +318,25 @@ describe("the crypto inventory", () => {
     expect(rules("", "a.js")).toEqual([]);
   });
 
+  it("reads an nginx value whose semicolon is on the next line, after any line breaks", () => {
+    for (const nl of ["\n", "\r\n", "\r", "\n    ", " \r\n\t", "\n\n", "\r\n\r\n", "\r\r", "\r \r", "\r" + " ".repeat(150), "\n# note\n"]) {
+      expect(rules(`ssl_ecdh_curve secp384r1${nl};`, "nginx.conf"), JSON.stringify(nl)).toEqual([RULES.tlsGroups]);
+      expect(rules(`ssl_ecdh_curve X25519MLKEM768:X25519${nl};`, "nginx.conf"), JSON.stringify(nl)).toEqual([]);
+    }
+    // The next directive is not part of the value.
+    expect(rules("ssl_ecdh_curve secp384r1\nssl_protocols TLSv1.3;", "nginx.conf")).toEqual([]);
+  });
+
   it("stays linear on many hits (WebCrypto objects, Go lists)", () => {
-    const time = (text, name) => { const t = Date.now(); cryptoSightings(text, name); return Date.now() - t; };
+    const time = (text, name) => cpuMs(() => cryptoSightings(text, name), { runs: 2 });
     const js = (n) => `{ name: "HMAC", hash: "SHA-1" }, `.repeat(n);
     const go = (n) => "CurvePreferences: []tls.CurveID{ ".repeat(n);
     // The value regexes start with a non-space, so long runs of spaces cost one pass.
     const nginx = (n) => `ssl_ecdh_curve${" ".repeat(1000)}`.repeat(Math.ceil(n / 50));
+    const nginxBreaks = (n) => `ssl_ecdh_curve ${"x".repeat(290)}\n${" ".repeat(700)}`.repeat(Math.ceil(n / 50));
     const goKey = (n) => `rsa.GenerateKey(${" ".repeat(1000)}`.repeat(Math.ceil(n / 50));
     const py = (n) => "rsa.generate_private_key(".repeat(Math.ceil(n / 2)) + "(".repeat(n);
-    for (const [make, name] of [[js, "a.ts"], [go, "a.go"], [nginx, "nginx.conf"], [goKey, "a.go"], [py, "a.py"]]) {
+    for (const [make, name] of [[js, "a.ts"], [go, "a.go"], [nginx, "nginx.conf"], [nginxBreaks, "nginx.conf"], [goKey, "a.go"], [py, "a.py"]]) {
       time(make(2000), name);
       const small = Math.max(1, time(make(20_000), name));
       const big = time(make(160_000), name);
