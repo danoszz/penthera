@@ -761,6 +761,7 @@ export async function run() {
           // The folders, cut for the report; the count is of all of them.
           n.nested = (parts.nested[n.id] || []).slice(0, 200);
           n.nestedCount = parts.nested[n.id]?.length || 0;
+          if (n.id === "deps" && parts.nestedPackagesOnly) Object.assign(n, { nestedOnly: true, command: n.command.replace("<path>", "<folder>") });
         }
         if (parts.notChecked.length) {
           repoResult.notChecked = [...(repoResult.notChecked || []), ...parts.notChecked];

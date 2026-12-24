@@ -6,7 +6,8 @@ section: Detection
   two literals, `parseFloat`, a zod word-list check), Penthera reports an `info` note naming the
   value instead of a critical or high finding. Two separate checks must both agree; a guard on
   another name, a guard that doesn't always exit, a regex flag or a second declaration keeps
-  the finding. Measured on the development half of BenchProctor (E23): eval false alarms on
+  the finding. In a JavaScript or TypeScript route file the route check still reports the call, so the exit code there
+  does not change. Measured on the development half of BenchProctor (E23): eval false alarms on
   JavaScript and TypeScript went from 31 of 38 safe cases to 0 of 38.
 - **More request sources for the eval and exec check.** Koa's `ctx.query`, `ctx.params`,
   `ctx.headers`, `ctx.cookies.get(` and raw bodies, Express's `req.get(`, NestJS parameters with

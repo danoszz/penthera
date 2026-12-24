@@ -119,7 +119,7 @@ async function scanAiSetup(root, { onPhase }) {
 
 /**
  * The package and AI setup results for a project folder, to merge with its code scan.
- * @returns {Promise<{ results: object[], notChecked: string[], nested: { deps: string[], agents: string[] } }>}
+ * @returns {Promise<{ results: object[], notChecked: string[], nestedPackagesOnly: boolean, nested: { deps: string[], agents: string[] } }>}
  */
 export async function scanProjectParts(folder, { onPhase } = {}) {
   const root = resolve(folder);
@@ -128,6 +128,8 @@ export async function scanProjectParts(folder, { onPhase } = {}) {
   return {
     results: [packages?.mode ? packages : null, ai].filter(Boolean),
     notChecked: packages && !packages.mode ? packages.notChecked : [],
+    // No packages at the root at all: only the projects inside the project have some.
+    nestedPackagesOnly: !packages,
     nested: await leftOut(root),
   };
 }

@@ -9,8 +9,8 @@ Security fixes land on the latest minor release only. Upgrade to get them.
 
 | Version | Supported |
 | ------- | --------- |
-| 2.2.x   | Yes (`latest`) |
-| < 2.2   | No        |
+| 2.5.x   | Yes (`latest`) |
+| < 2.5   | No        |
 
 ## Reporting a vulnerability
 

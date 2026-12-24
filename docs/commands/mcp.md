@@ -178,7 +178,8 @@ could not be read. Its brief then has `exit_code` 2, a verdict of Review, and an
 `File not read: <file>`. Never read that as clean. `scan_repo` and
 `audit_ai_tooling` work the same way for a source or agent config file they
 could not read, such as a route file over 5 MiB, a FIFO or a link out of the
-project. Each tool reads a file whole under a size limit and matches it in
+project, and `runtime_advisories` for a version file such as `.nvmrc` or a
+`Dockerfile`. Each tool reads a file whole under a size limit and matches it in
 linear time, so a padded file or a crafted header can't stall the server.
 
 Arguments: `path` and `max_findings` on the file tools, `prod` on

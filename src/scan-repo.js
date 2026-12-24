@@ -28,6 +28,7 @@ import { scanCryptoInventory } from "../lib/whitebox/crypto-inventory.js";
 import { scanXxe } from "../lib/whitebox/xxe.js";
 import { buildCoverage } from "../lib/coverage.js";
 import { readRepoFile, isRefused } from "../lib/fs-safe.js";
+import { whyAndFix } from "../lib/text-encoding.js";
 import { probeRepoDetailed, findingKey } from "../lib/fix/index.js";
 
 /** A Next.js App Router route file: every exported handler is a public entry point. */
@@ -45,8 +46,8 @@ function append(target, items) {
   for (const item of items) target.push(item);
 }
 
-/** A file the route scan would have read but refused: a link out, a device, a FIFO, too large. */
-function refusedFileFinding(e, repoPath) {
+/** A file a check would have read but refused: a link out, a device, a FIFO, UTF-16, too large. */
+export function refusedFileFinding(e, repoPath) {
   const name = relative(resolve(repoPath), resolve(repoPath, e.path)).split(sep).join("/") || e.path;
   if (e.partial) {
     return {
@@ -59,10 +60,11 @@ function refusedFileFinding(e, repoPath) {
       source: "repo-scan",
     };
   }
+  const { why, fix } = whyAndFix(e.reason);
   return {
     severity: "info",
     title: `File not read: ${name}`,
-    description: `\`${name}\` was not read because ${e.reason}, so what it holds was not checked. The scan is incomplete and exits 2. Make it a regular file inside the project.`,
+    description: `\`${name}\` was not read because ${why}, so what it holds was not checked. The scan is incomplete and exits 2. ${fix}`.trim(),
     url: name,
     file: name,
     category: "config",
@@ -215,7 +217,9 @@ export async function scanRepo(repoPath, opts = {}) {
 
   // ── Phase 1b: Runtime pins (Dockerfile, .tool-versions, ...) vs advisories
   progress("Checking pinned runtime versions against advisories...");
-  append(result.findings, runtimeAdvisoriesForRepo(repoPath));
+  const refusedPins = [];
+  append(result.findings, runtimeAdvisoriesForRepo(repoPath, { refused: refusedPins }));
+  for (const e of refusedPins) noteRefused(e);
   result.executedProbes.push("runtime-advisories");
 
   // A file one of the checks below had to read but refused (a link out, a
@@ -291,7 +295,9 @@ export async function scanRepo(repoPath, opts = {}) {
 
   // ── Phase 1d: GitHub Actions workflows (.github/workflows) ────────────
   progress("Checking GitHub Actions workflows...");
-  append(result.findings, scanWorkflows(repoPath));
+  const refusedWorkflows = [];
+  append(result.findings, scanWorkflows(repoPath, { refused: refusedWorkflows }));
+  nameRefused(refusedWorkflows);
   result.executedProbes.push("ci-workflows");
 
   // Files a check would have read but refused: one info finding per file, and

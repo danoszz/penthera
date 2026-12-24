@@ -267,7 +267,7 @@ penthera <url> --repo . --framework nis2 -o reports/scan.json
 
 2. Read `reports/scan.json`, use `actionPlan`, `compliance`, `emailAuth`, `findings`, and `executedProbes`.
 3. Generate the requested document(s): a remediation plan, a security-questionnaire response, or a NIS2 duty-of-care evidence summary.
-4. **Ground every answer in scan evidence.** Mark anything the scan can't support as `NEEDS HUMAN INPUT`, all organisational controls (incident process, backups, training). Never invent a control or imply certification.
+4. **A scan is evidence, not an answer.** In a questionnaire, put what the scan saw in the evidence column and leave every answer to the owner as `NEEDS HUMAN INPUT`. A probe that found nothing is not a "Yes". Never invent a control or imply certification.
 5. Write drafts to `reports/` and end by listing every `NEEDS HUMAN INPUT` item so the owner knows what only they can answer.
 
 ## Scans behind a login

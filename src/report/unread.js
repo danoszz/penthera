@@ -86,6 +86,11 @@ export function gapsOf(results, { paths = true } = {}) {
       const partly = languages.length === 1 && languages[0] === "Java" && (r.findings || []).some((f) => f.templateId === "xml-external-entities" && /\.java$/i.test(String(f.file || f.url || "")));
       out.push(`${partly ? "the rest of the code" : "the code"} in ${u.count} ${names}${u.count === 1 ? "file" : "files"}${where}`);
     }
+    const output = r.coverage?.unreadOutput;
+    if (Number.isInteger(output?.count) && output.count > 0) {
+      const more = output.count > 1 ? ` and ${output.count - 1} more output ${output.count === 2 ? "folder" : "folders"}` : "";
+      out.push(paths && output.paths?.length ? `the code in ${nameSpan(output.paths[0])}${more}` : `the code in ${output.count} output ${output.count === 1 ? "folder" : "folders"}`);
+    }
     const repos = r.coverage?.nestedRepos;
     if (Number.isInteger(repos?.count) && repos.count > 0) {
       const first = paths && repos.paths?.length ? nameSpan(repos.paths[0]) : null;
