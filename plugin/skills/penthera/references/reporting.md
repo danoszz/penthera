@@ -56,32 +56,31 @@ Offer to apply the developer-side fixes via **Workflow 4** (scan → fix → ver
 
 ## Document 2, Security-questionnaire response
 
-Vendors get sent questionnaires (SIG Lite, CAIQ, or a customer's own list). Draft
-a response grounded in the scan. Use this table format and fill the **Evidence**
-column from scan data; mark anything unbacked `NEEDS HUMAN INPUT`.
+Vendors get sent questionnaires (SIG Lite, CAIQ, or a customer's own list). A
+scan is evidence for a few technical rows and answers none of them by itself: a
+probe that ran and found nothing is not a "Yes". Leave the **Answer** column to
+the owner, and give what the scan saw, with its date, in **Evidence**.
 
 ```markdown
 # Security questionnaire, <company>, as of <scan date>
 
-> Draft prepared from an automated Penthera scan of <target>. Answers marked
-> NEEDS HUMAN INPUT require confirmation by the owner. This is not a certification.
+> Draft prepared with an automated Penthera scan of <target>. The owner answers
+> each row; the evidence column only says what the scan saw. This is not a
+> certification.
 
-| # | Question | Answer | Evidence |
-|---|----------|--------|----------|
-| 1 | Is all traffic served over HTTPS/TLS? | Yes/No | `tls.protocol`, HSTS in `fingerprint` |
-| 2 | Are security headers (CSP, X-Frame-Options…) set? | Partial | header findings / absence |
-| 3 | Is email spoofing protection (SPF/DMARC) in place? | Yes/Partial/No | `emailAuth` |
-| 4 | Are dependencies scanned for known CVEs? | Yes | Retire.js probe ran (`executedProbes`) + findings |
-| 5 | Is access control tested (authz, IDOR)? | Yes | auth/idor probes in `executedProbes` |
-| 6 | Are secrets kept out of source control? | Yes/No | secret-scan findings |
-| 7 | Do you have an incident-response process? | NEEDS HUMAN INPUT | organisational |
-| 8 | Do you run regular backups / DR tests? | NEEDS HUMAN INPUT | organisational |
-| 9 | Is staff security-trained? | NEEDS HUMAN INPUT | organisational |
+| # | Question | Answer | Evidence from the scan |
+|---|----------|--------|------------------------|
+| 1 | Is all traffic served over HTTPS/TLS? | NEEDS HUMAN INPUT | `tls.protocol` and HSTS on <target>, <date> |
+| 2 | Are security headers (CSP, X-Frame-Options…) set? | NEEDS HUMAN INPUT | the headers present and the header findings |
+| 3 | Is email spoofing protection (SPF/DMARC) in place? | NEEDS HUMAN INPUT | the records in `emailAuth` |
+| 4 | Are secrets kept out of source control? | NEEDS HUMAN INPUT | open secret findings, or none matched in the current files (git history not read) |
+| 5 | Is access control tested? | NEEDS HUMAN INPUT | which auth probes ran (`executedProbes`) and what they cannot see |
+| 6 | Do you have an incident-response process? | NEEDS HUMAN INPUT | none: a scan cannot see this |
 ```
 
-Map each questionnaire item to evidence where it exists; be conservative. A
-"Yes" needs a backing probe/finding; otherwise "Partial" (with the gap) or
-`NEEDS HUMAN INPUT`.
+An open finding does answer one way: if the scan found a committed key, the
+answer to row 4 cannot be "Yes". Say so. Never turn the absence of a finding
+into an answer.
 
 ## Document 3, NIS2 duty-of-care evidence summary
 

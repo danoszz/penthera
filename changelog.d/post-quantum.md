@@ -18,7 +18,7 @@ docs: none, explain_finding learns the four new crypto rule ids; the MCP tools a
   config. Config files are new to `--repo`, so one it cannot read (over
   16 MiB, or a link out of the project) now ends the scan incomplete (exit 2),
   as any unread file does. The limits are in
-  [docs/post-quantum.md](../docs/post-quantum.md).
+  [docs/post-quantum.md](docs/post-quantum.md).
 - **The TLS check no longer turns certificate validation off.** It connects
   with Node.js's normal validation and reads the certificate, protocol, cipher
   and key exchange from the handshake before Node.js closes a connection with

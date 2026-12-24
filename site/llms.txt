@@ -51,6 +51,7 @@ Each page is Markdown, built from the repo with every link made absolute.
 
 - [MCP server manifest]({{ORIGIN}}/server.json): the MCP Registry entry, io.github.danoszz/penthera. An npm package that runs locally over stdio; there is no hosted endpoint
 - [Agent Skill](https://github.com/danoszz/penthera/blob/main/skills/penthera/SKILL.md): the skill your agent loads
+- [Agent Skills index]({{ORIGIN}}/.well-known/agent-skills/index.json): the same skill as an archive with its SHA-256, for installers that look a domain up
 {{AGENTS_MD_LLMS}}- [Sitemap]({{ORIGIN}}/sitemap.xml)
 
 ## Optional

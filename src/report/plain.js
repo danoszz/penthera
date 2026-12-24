@@ -146,7 +146,7 @@ const RULES = {
     act: "Turn off external entities and DTDs in the parser, or use one that never loads them.",
   },
   "crypto-rsa-short-key": {
-    why: "An RSA key this short can be broken today with rented computers, so what it signs or protects is open.",
+    why: "An RSA key this short is too short to trust today, so what it signs or protects may not hold.",
     act: "Make a new key of 2048 bits or more, or an elliptic-curve key, and retire the old one.",
   },
   "crypto-weak-signature-hash": {

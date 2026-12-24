@@ -79,8 +79,8 @@ openssl s_client -connect your-site.example:443 -groups X25519MLKEM768 </dev/nul
 ```
 
 The live check on penthera.org shows the same result as a note. It does not
-change the score. The supplier check reports it too, and it does not change a
-supplier's score either.
+change the score. The supplier check does not print it, and it does not change
+a supplier's score either.
 
 ## Your code
 

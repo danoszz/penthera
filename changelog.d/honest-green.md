@@ -5,4 +5,5 @@ section: Added
   needed its own command, and `penthera --repo .` could say "Nothing to fix
   now" while an agent hook downloaded and ran a script. It opens the packages and
   AI setup at the root, and names a project inside the project that needs its own
-  run. `--repo` still scans code only. The GitHub Action has it as `mode: all`.
+  run. `--repo` still scans code only. The GitHub Action has it as `mode: all`; there
+  `fail-on` decides whether a finding fails the job, and its default is `none`.

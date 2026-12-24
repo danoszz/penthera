@@ -25,7 +25,7 @@ regression shows up before it ships.
 | **(a)** Risk analysis & information-security policy | Findings, severity, and baseline history feed your risk analysis | Evidence |
 | **(b)** Incident handling | `--incident` drafts the 24h / 72h / 1-month reports against your authority's required content | Partial |
 | **(c)** Business continuity, backup, crisis management | Organizational; outside a scanner's reach | Out of scope |
-| **(d)** Supply-chain security | Known-CVE checks on JS dependencies, leaked credentials, a CycloneDX SBOM (`--sbom`), and passive supplier rating (`--suppliers`) | Partial |
+| **(d)** Supply-chain security | Known-CVE checks on JS dependencies, a CycloneDX SBOM (`--sbom`), and passive supplier rating (`--suppliers`) | Partial |
 | **(e)** Security in acquisition, development & maintenance; **vulnerability handling** | The core: black- + white-box scanning mapped to OWASP WSTG, SARIF → GitHub, baseline regression, scan-and-fix loop | **Strong** |
 | **(f)** Assessing the effectiveness of measures | Baseline diff, re-scan-to-verify, and `--history` tracking of time-to-fix, aging and drift | Partial |
 | **(g)** Cyber hygiene & training | Remediation playbook + secure-defaults guidance (guidance, not a training program) | Partial |

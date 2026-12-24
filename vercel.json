@@ -43,6 +43,18 @@
       "headers": [{ "key": "Content-Type", "value": "application/json; charset=utf-8" }]
     },
     {
+      "source": "/\\.well-known/agent-skills/(.*)",
+      "headers": [{ "key": "Access-Control-Allow-Origin", "value": "*" }, { "key": "Cross-Origin-Resource-Policy", "value": "cross-origin" }]
+    },
+    {
+      "source": "/\\.well-known/agent-skills/index\\.json",
+      "headers": [{ "key": "Content-Type", "value": "application/json; charset=utf-8" }]
+    },
+    {
+      "source": "/\\.well-known/agent-skills/(.*)\\.tar\\.gz",
+      "headers": [{ "key": "Content-Type", "value": "application/gzip" }]
+    },
+    {
       "source": "/(.*)\\.md",
       "headers": [{ "key": "Content-Type", "value": "text/markdown; charset=utf-8" }]
     },

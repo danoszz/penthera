@@ -25,13 +25,21 @@ Black-box scans of a running app (localhost, preview, or staging) and white-box 
 A passing verdict names what it does not cover, in the same sentence:
 
 ```
-Nothing to fix now, but the code in 1 PHP file (search.php) and your packages were not checked.
+Nothing to fix, but the code in 1 PHP file (search.php) and your packages were not checked.
 ```
 
 - Penthera's code rules read JavaScript, TypeScript and Python. Code in another
   language, a `.vue` file, a shell script or a page with its own script gets the
   secret scan only, so the verdict names it. Not named: SQL, a `Makefile`, a
-  `Dockerfile`, and code in `dist/`, `build/` or `vendor/` at the root.
+  `Dockerfile`, and code in `dist/`, `build/`, `coverage/` or `vendor/` at the
+  root. The code check skips folders with these names at any depth. One below the
+  root that holds code (`src/vendor/`) is named.
+- The eval and exec check reads up to 5,000 of your own code files, and up to
+  5,000 in generated output (`out/` or `storybook-static/` beside a
+  `package.json`). Past either limit the run is incomplete (exit 2).
+- The secret scan skips a folder named `venv` or `.venv` whole. In a virtualenv
+  with another name it skips the interpreter and the installed packages, and
+  reads your own files in `lib/` beside them.
 - `--repo` reads code only. When the project also has packages or AI tool
   setup, the verdict says they were not checked. `penthera .` checks all three.
 - Packages that are not installed have no code to read, and AI settings with
@@ -45,9 +53,15 @@ Nothing to fix now, but the code in 1 PHP file (search.php) and your packages we
 - A folder is `.`, `./app`, a full path or the name of a folder here. A name
   that reads as a site (`example.com`) is a site; write `./example.com` for the
   folder.
-- The secret scan reads files saved as UTF-16 (PowerShell's `>` makes them).
-  The code and agent checks do not: they name the file and the run is
-  incomplete (exit 2). Save it as UTF-8. So is a UTF-16 file over 16 MiB.
+- The secret scan reads files saved as UTF-16 (PowerShell's `>` makes them). One
+  over 16 MiB is named, and the run is incomplete (exit 2). The other checks do
+  not read UTF-16. They name each such file, and the run is incomplete. That
+  covers code, SQL migrations, workflows, Python requirements and lockfiles,
+  runtime version files (`Dockerfile`, `.nvmrc`), and every `.conf`, `.cnf`,
+  `.go` and `.java` file outside test folders.
+- PowerShell's `>>` can add UTF-16 lines to a UTF-8 file. A Python requirements
+  file or lockfile, or a runtime version file, with such lines is named the same
+  way. Save the file as UTF-8.
 
 Pick a profile, or add individual flags for more depth:
 
@@ -190,7 +204,7 @@ baseline after the upgrade.
 |------|---------|
 | `0` | No critical or high rule fired. This run does not prove login, access rules or payments are right |
 | `1` | Critical or high findings detected (other tools' too, with `--giants`) |
-| `2` | Scan failed or is incomplete (unreachable target, missing path, bad config, a tool the policy requires did not run, a file the scan had to read but refused: a route, server or code file over 5 MiB, a FIFO or a link out of the project, a dependency input, agent config; or code files past the headers, cookies, CORS and login rate limit check's 5,000-file limit) |
+| `2` | Scan failed or is incomplete (unreachable target, missing path, bad config, a tool the policy requires did not run, a file the scan had to read but refused: a route, server or code file over 5 MiB, a FIFO or a link out of the project, a dependency input, a runtime version file, agent config, or a file saved as UTF-16; or code files past the headers, cookies, CORS and login rate limit check's 5,000-file limit, or past the eval and exec check's: 5,000 of your own and 5,000 in generated output) |
 
 A firewall that refuses the scan isn't a failed scan. The verdict is `Site not read`,
 with no grade, and the exit code follows the findings Penthera could still make, such
@@ -485,7 +499,7 @@ flag, a second declaration of the name, the name passed anywhere else, a rebound
 a patched prototype, a guard spread over several lines, a guard that is the body of a braceless
 `if`, `while` or `for`, a declaration that doesn't end in `;`, and a sink inside a function
 (a declaration there is hoisted and can run before the guard). In a route file the route
-check still reports the call. The note says which name was
+check still reports the call, so the run there still exits 1. The note says which name was
 narrowed. The call is still worth removing: one edit to the check reopens it.
 
 Two more findings come from the same check in JavaScript and TypeScript. `sql-injection in
@@ -532,7 +546,8 @@ parameters are fine), and `deserialization in <file>` (`pickle`, `dill`, `marsha
 same narrowing applies, in Python form: `int(x)` or `float(x)`, `"a" if c else "b"`,
 `if x not in ("ls", "cat"): return`, and `if not re.fullmatch("^(asc|desc)$", x): return`;
 `re.match` and `re.search` don't count, `x not in ("one string")` is a substring test and
-doesn't count either, and a character class narrows neither eval nor a shell command. A file with a
+doesn't count either, and a character class narrows neither eval nor a shell command. Unlike in JavaScript, no route
+check reports a narrowed call as well: the note is all there is. A file with a
 non-ASCII identifier, `from x import *`, a frame write or a rebound `int`, `str` or `re`
 narrows nothing. A string that never closes marks the scan incomplete.
 Not followed: validators such as jsonschema or Django REST framework serializers, values read

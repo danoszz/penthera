@@ -11,7 +11,7 @@
     "skill:skills/penthera": {
       "kind": "skill",
       "scope": "repo",
-      "sha256": "0b0c1d5a0c05522b74eeb465654a587ce28e68a831b53907ddeaf184f7489d3f"
+      "sha256": "51b8761d55ac7636317b92bef21283aca1a33b720c3e72ea427c3df612f0911d"
     }
   }
 }

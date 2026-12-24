@@ -123,6 +123,8 @@ export function pathOf(f) {
 /** Which bucket a finding goes in, and for noise, why. First match wins. */
 export function bucketOf(f, { skillTarget = false } = {}) {
   const p = pathOf(f) || "";
+  // What a check could not read is never noise, wherever the file lies: it ends the run with exit 2.
+  if (f.severity === "info" && /^File not (?:read|fully checked):/.test(f.title || "")) return { bucket: "info" };
   if (f.localOnly) return { bucket: "noise", reason: "local-only" };
   // A skill ships its dist/ and build/, so in a named skill those are real code.
   if (!skillTarget && isGenerated(p)) return { bucket: "noise", reason: "generated" };

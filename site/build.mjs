@@ -28,6 +28,7 @@ import { verifyWithSigners } from "../lib/rules/sshsig.js";
 import { COUNTS, totalRules } from "../scripts/docs-numbers.mjs";
 import { agentFiles, docPages, fill, REPO } from "./agents.mjs";
 import { jsonLd } from "./agent-ready.mjs";
+import { skillIndexFiles } from "./skill-index.mjs";
 import { landingPages, landingHtml, landingMarkdown } from "./landing.mjs";
 import { termsPage, docPage } from "./terms.mjs";
 import { publicBenchHtml } from "./public-bench.mjs";
@@ -620,6 +621,12 @@ export async function buildSite({ out = join(SITE, "dist"), engine, blogDir = jo
   for (const [f, text] of Object.entries(agentFiles({ root: ROOT, site: SITE, version: siteVersion(version), origin: ORIGIN, values, pub, posts: posts.published, research }))) {
     mkdirSync(dirname(join(OUT, f)), { recursive: true });
     writeFileSync(join(OUT, f), text);
+  }
+
+  // The Agent Skill at its well-known address (site/skill-index.mjs).
+  for (const [f, body] of Object.entries(skillIndexFiles(ROOT))) {
+    mkdirSync(dirname(join(OUT, f)), { recursive: true });
+    writeFileSync(join(OUT, f), body);
   }
 
   // The hub: one template, three real pages (site/news.mjs).

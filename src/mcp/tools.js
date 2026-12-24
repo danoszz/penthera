@@ -7,7 +7,7 @@
  * against (./validate.js), so the published contract and the check are one
  * object.
  */
-import { scanRepo } from "../scan-repo.js";
+import { scanRepo, refusedFileFinding } from "../scan-repo.js";
 import { scanUrl } from "../scan-url.js";
 import { mergeResults } from "../cli/merge-results.js";
 import { resolveScanOptions } from "../cli/profiles.js";
@@ -232,8 +232,14 @@ export const TOOLS = [
         return buildResult({ tool: "runtime_advisories", target: "response headers", findings: stampProvenance(findings, new Date().toISOString()), limits: ADVISORY_LIMITS, maxFindings: args.max_findings });
       }
       const { real, display } = confinePath(args.path, await ctx.roots());
-      const findings = runtimeAdvisoriesForRepo(real, {});
-      return buildResult({ tool: "runtime_advisories", target: display, findings: stampProvenance(findings, new Date().toISOString()), limits: ADVISORY_LIMITS, maxFindings: args.max_findings });
+      const refused = [];
+      const findings = runtimeAdvisoriesForRepo(real, { refused });
+      const unread = refused.map((e) => refusedFileFinding(e, real));
+      return buildResult({
+        tool: "runtime_advisories", target: display, findings: stampProvenance([...findings, ...unread], new Date().toISOString()), limits: ADVISORY_LIMITS, maxFindings: args.max_findings,
+        // incomplete: a pin file that was there but not read; the brief then has exit_code 2.
+        scan: refused.length ? { incomplete: unread.map((f, i) => ({ file: f.file, reason: refused[i].reason })) } : {},
+      });
     },
   },
 ];
@@ -267,7 +273,7 @@ function coverageOf(c) {
 
 // Rule ids that scan checks set on a finding (`templateId`) without a template file,
 // with the category their references come from.
-const FINDING_RULES = { [OPENAPI_EXPOSED_RULE]: "exposure", [SERVER_ACTION_RULE]: "auth", ...WORKFLOW_RULES, ...SUPABASE_RULES, ...MISSING_CHECK_RULES, ...SESSION_AUTH_RULES, ...CRYPTO_RULES, ...XXE_RULES };
+const FINDING_RULES = { [OPENAPI_EXPOSED_RULE]: "exposure", [SERVER_ACTION_RULE]: "auth", "tls-pq-key-exchange": "tls", ...WORKFLOW_RULES, ...SUPABASE_RULES, ...MISSING_CHECK_RULES, ...SESSION_AUTH_RULES, ...CRYPTO_RULES, ...XXE_RULES };
 
 function explain(id) {
   if (/^pf-[0-9a-f]+$/.test(id)) {
