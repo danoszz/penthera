@@ -15,8 +15,8 @@ authors:
 repository-code: "https://github.com/danoszz/penthera"
 url: "https://github.com/danoszz/penthera"
 license: MIT
-version: 2.5.0
-date-released: 2026-11-28
+version: 2.6.0
+date-released: 2026-12-24
 keywords:
   - security
   - vulnerability scanner

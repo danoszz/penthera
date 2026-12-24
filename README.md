@@ -1,50 +1,44 @@
-<div align="center">
+# Penthera
 
-<img src="site/media/social/og.png" alt="Your elite cyber security agent. Audit your app/site/code before you publish to protect yourself, and your users. Free, open source, offline. Penthera." width="840">
+**Check your vibe-coded app for leaked keys, open data and risky packages before you launch.**
 
-<br/><br/>
+```bash
+npx penthera@2.6.0 .
+```
 
-# Penthera: your open-source cyber security agent
+One command checks your code, your packages and your AI tool setup, and gives
+one verdict. A pass names gaps, such as a PHP file it has no code rules for:
 
-The security review you never had time for. Offline, rule-based, and you can verify every finding yourself.
+> Nothing to fix, but the code in 1 PHP file (`search.php`) was not checked.
 
-**[penthera.org](https://penthera.org)**: check your live site in a few seconds. Passive, nothing stored.
-
-Daily notes from Penthera: **[x.com/penthera_org](https://x.com/penthera_org)**
-
-**Who builds it:** [Daan van der Zwaag](docs/trust.md#who-builds-it), part-time and in the open.
-
-**How it compares:** [next to Snyk, Socket, Semgrep, ZAP and GitHub](#how-it-fits-with-other-tools).
-
-**New in 2.5:** `penthera diff` shows only the findings your branch added, the brief puts what an attacker can reach first, and a deep review of the rules closed the places where a check stopped reading early ([what changed](CHANGELOG.md)).
-
-**From your coding agent:** add Penthera ([one line per agent](#start-in-30-seconds)), then say "Hey Claude, run Penthera on this repo."
-
-**135** readable rules · **6** read-only MCP tools · **0** runtime dependencies · **0** requests past loopback in the benchmark · **MIT**, no telemetry
-
-<br/>
-
-[![npm](https://img.shields.io/npm/v/penthera?color=0000ed)](https://www.npmjs.com/package/penthera)
-[![npm downloads](https://img.shields.io/npm/dm/penthera?color=0000ed&label=downloads)](https://www.npmjs.com/package/penthera)
-[![GitHub stars](https://img.shields.io/github/stars/danoszz/penthera?color=0000ed)](https://github.com/danoszz/penthera/stargazers)
-![node](https://img.shields.io/badge/node-%E2%89%A522-0000ed)
-![license](https://img.shields.io/badge/license-MIT-0000ed)
-[![CI](https://github.com/danoszz/penthera/actions/workflows/ci.yml/badge.svg)](https://github.com/danoszz/penthera/actions/workflows/ci.yml)
-[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/danoszz/penthera/badge)](https://scorecard.dev/viewer/?uri=github.com/danoszz/penthera)
-[![Socket](https://socket.dev/api/badge/npm/package/penthera)](https://socket.dev/npm/package/penthera)
-[![Glama MCP server score](https://glama.ai/mcp/servers/danoszz/penthera/badges/score.svg)](https://glama.ai/mcp/servers/danoszz/penthera)
-
-<br/>
+Free and open source (MIT). No account, no telemetry. Once npm has downloaded
+it, the check runs offline. You need Node.js 22 or later.
 
 <img src="assets/demo.gif" alt="A 12-second loop: npx penthera sets up a project, an offline scan runs in the terminal, the dashboard shows the verdict in Simple mode and the triage matrix in Advanced mode, and a fix is approved" width="760">
 
-<br/><br/>
+**In Claude Code, Cursor or Codex:** [add it in one line](#start-in-30-seconds),
+then say "run Penthera on this repo".
 
-| `penthera ui`, Simple, dark | `penthera ui`, Advanced, light |
-|---|---|
-| ![The dashboard in Simple mode, dark: the verdict, problems in plain words and one problem open](assets/dashboard/ui-dark.jpg) | ![The dashboard in Advanced mode, light: a project's tabs, the triage matrix and a finding open](assets/dashboard/ui-light.jpg) |
+**No terminal?** [Check your live site](https://penthera.org). Passive, nothing stored.
 
-</div>
+**What it won't do:** it finds known kinds of mistakes, not new ones. It
+doesn't prove that login, access rules or payments are right, and it doesn't
+replace a person testing your app.
+
+**How good is it?** [Measured on four public datasets](#public-benchmarks), next
+to the free tools that do the same job, with the places where it loses.
+
+**How it compares:** [next to Snyk, Socket, Semgrep, ZAP and GitHub](#how-it-fits-with-other-tools).
+
+**Who builds it:** [Daan van der Zwaag](docs/trust.md#who-builds-it), part-time and in the open.
+
+Did it find something, or miss something? [Tell us](https://github.com/danoszz/penthera/issues).
+A star helps other makers find it.
+
+[![npm](https://img.shields.io/npm/v/penthera?color=0000ed)](https://www.npmjs.com/package/penthera)
+![license](https://img.shields.io/badge/license-MIT-0000ed)
+[![CI](https://github.com/danoszz/penthera/actions/workflows/ci.yml/badge.svg)](https://github.com/danoszz/penthera/actions/workflows/ci.yml)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/danoszz/penthera/badge)](https://scorecard.dev/viewer/?uri=github.com/danoszz/penthera)
 
 ---
 
@@ -87,8 +81,8 @@ issues". The MCP lines pin the version.
 | Agent | Run this |
 |---|---|
 | Claude Code, plugin (skill only, runs the CLI) | `claude plugin marketplace add danoszz/penthera`, then `claude plugin install penthera@penthera` |
-| Claude Code, MCP server only | `claude mcp add penthera -- npx -y penthera@2.5.0 mcp` |
-| Codex | `codex mcp add penthera -- npx -y penthera@2.5.0 mcp` |
+| Claude Code, MCP server only | `claude mcp add penthera -- npx -y penthera@2.6.0 mcp` |
+| Codex | `codex mcp add penthera -- npx -y penthera@2.6.0 mcp` |
 | GitHub Copilot CLI | `copilot plugin marketplace add danoszz/penthera`, then `copilot plugin install penthera@penthera` |
 | GitHub Copilot in VS Code | the `code --add-mcp` line in [mcp.md](docs/commands/mcp.md#github-copilot) |
 | Gemini CLI | `gemini extensions install https://github.com/danoszz/penthera` |
@@ -224,6 +218,10 @@ projects is experiment E1. To reproduce every table, get the sealed split with
 `npm run bench:public -- --competitors --split test --final`.
 
 ## What it does
+
+| `penthera ui`, Simple, dark | `penthera ui`, Advanced, light |
+|---|---|
+| ![The dashboard in Simple mode, dark: the verdict, problems in plain words and one problem open](assets/dashboard/ui-dark.jpg) | ![The dashboard in Advanced mode, light: a project's tabs, the triage matrix and a finding open](assets/dashboard/ui-light.jpg) |
 
 ```mermaid
 flowchart LR
@@ -411,7 +409,7 @@ never fails CI. Whether it finds more than the rules alone is not measured yet
 | Scans: URL, repo, dependencies, AI tooling, installs, pre-commit hook | **Stable**: in every release since 1.x, covered by the tests and the release gate |
 | Fix loop and local dashboard (`penthera ui`) | **Stable**; the dashboard was redesigned in 1.9.0 |
 | MCP server, Agent Skill, Claude Code plugin | **Stable**, since 1.9.0 |
-| Gemini CLI extension | **Stable**: it installs the newest release (2.5.0) |
+| Gemini CLI extension | **Stable**: it installs the newest release (2.6.0) |
 | Evidence bundles, NIS2 and CRA drafts | **Stable** as readiness tooling, not a certification |
 | AI mode (`--ai`) | **Experimental**: whether it finds more than the rules alone is not measured yet ([AI mode](docs/ai-mode.md)) |
 | Live check on [penthera.org](https://penthera.org) | **Beta**: passive only, [terms](docs/live-check-terms.md) |
@@ -456,6 +454,14 @@ with `npm run docs:numbers` and `npm run bench`.
 
 ## Why you can trust it
 
+**135** readable rules · **6** read-only MCP tools · **0** runtime dependencies · **0** requests past loopback in the benchmark · **MIT**, no telemetry
+
+[![npm downloads](https://img.shields.io/npm/dm/penthera?color=0000ed&label=downloads)](https://www.npmjs.com/package/penthera)
+[![GitHub stars](https://img.shields.io/github/stars/danoszz/penthera?color=0000ed)](https://github.com/danoszz/penthera/stargazers)
+![node](https://img.shields.io/badge/node-%E2%89%A522-0000ed)
+[![Socket](https://socket.dev/api/badge/npm/package/penthera)](https://socket.dev/npm/package/penthera)
+[![Glama MCP server score](https://glama.ai/mcp/servers/danoszz/penthera/badges/score.svg)](https://glama.ai/mcp/servers/danoszz/penthera)
+
 - **Local and offline.** No account, no telemetry, no cloud. `--offline` limits
   network traffic to the target you named, and every report lists the hosts it
   contacted ([network use](docs/privacy.md)).
@@ -487,8 +493,8 @@ The [claim map](docs/claims.md) ties these claims to the tests that hold them.
 **Verify it yourself.** In an empty folder:
 
 ```bash
-npm install penthera@2.5.0 && npm audit signatures
-npx penthera@2.5.0 rules list
+npm install penthera@2.6.0 && npm audit signatures
+npx penthera@2.6.0 rules list
 ```
 
 The first checks npm's registry signature and the build provenance of the
@@ -574,7 +580,7 @@ What changed, what we are measuring, and what comes next, in one place.
 
 | | Where it stands | Read more |
 |---|---|---|
-| **Latest release** | 2.5.0 (2026-11-28) on npm `latest`: `penthera diff` shows only the findings your branch added, the agent brief is about 500 tokens and ranks findings by reach, and new checks cover cron routes, secret fallbacks, connection strings and the December 2025 React Server Components advisories. 2.4.0 brought: `penthera --card` makes a security receipt to post, and 13 ways to hide a finding or stall a scan, found by Vercel Security Review, are closed. Crafted files that took seconds to hours now take under a second, and a file too big to finish makes the scan incomplete (exit 2). | [CHANGELOG](CHANGELOG.md), [roadmap](ROADMAP.md) |
+| **Latest release** | 2.6.0 (2026-12-24) on npm `latest`: `penthera .` checks your code, your packages and your AI tool setup in one run, and a pass names what was not checked. New rules read Python, SQL text, file paths and XML parsers. Some runs that were green will now fail. 2.5.0 brought `penthera diff`, which shows only the findings your branch added. | [CHANGELOG](CHANGELOG.md), [roadmap](ROADMAP.md) |
 | **Research** | Public benchmarks (E11b) published: on a sealed half of four public datasets, 1st of the free tools on npm and PyPI malware (tied 1st to 3rd), 1st on JS library injection bugs (tied 1st to 4th), 2nd on leaked secrets ([summary](#public-benchmarks)). E10 pilot published: precision 0.88, recall 0.07 to 0.71 on two known-vulnerable apps after fixes (one labeller, not independent; a re-run is pending because default scans no longer send login checks). E1 on real code is pre-registered; E8 (agent guardrails) is a draft | [E11b results](bench/public/RESULTS.md), [E10 results](bench/known-vuln/RESULTS.md), [E1 pre-registration](docs/research/prereg/E1-real-world-accuracy.md), [agents safely](docs/agents-safely.md) |
 | **Next** | Real-world precision and recall with intervals (E1), published whatever the result | [Roadmap: next](ROADMAP.md#next), [research plan](docs/vision-2.0.md) |
 

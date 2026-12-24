@@ -5,13 +5,13 @@
     "url": "https://github.com/danoszz"
   },
   "metadata": {
-    "description": "Offline cyber security agent for your apps and AI coding tools. Open R&D: measured in public, improved every release.",
-    "version": "2.5.0"
+    "description": "Check your vibe-coded app for leaked keys, open data and risky packages before you launch. Free, runs on your machine.",
+    "version": "2.6.0"
   },
   "plugins": [
     {
       "name": "penthera",
-      "description": "Offline cyber security agent for your apps and AI coding tools. Open R&D: measured in public, improved every release.",
+      "description": "Check your vibe-coded app for leaked keys, open data and risky packages before you launch. Free, runs on your machine.",
       "source": "./plugin",
       "strict": true,
       "skills": [
