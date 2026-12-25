@@ -40,6 +40,8 @@ describe("plugin/, the text-only plugin in Anthropic's directory", () => {
   it("ships text and one icon, nothing that runs", () => {
     const all = files(P).map((f) => relative(P, f)).filter((f) => !f.endsWith(".DS_Store"));
     expect(all.filter((f) => !/\.(?:md|json)$/.test(f)).sort()).toEqual([".claude-plugin/icon.png", "LICENSE"]);
+    // The manifest is the only JSON: a second one could declare a server (.mcp.json).
+    expect(all.filter((f) => f.endsWith(".json"))).toEqual([".claude-plugin/plugin.json"]);
     for (const f of files(P)) expect(statSync(f).size, f).toBeLessThan(256 * 1024);
     for (const f of texts()) expect(read(f), f).not.toMatch(/^#!/);
     expectIcon(P);

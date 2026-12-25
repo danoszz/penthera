@@ -17,11 +17,13 @@ describe("plugin-claude-live", () => {
   const commit = (m) => { run("add", "-A"); run("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", m); return run("rev-parse", "HEAD"); };
   run("init", "-q", "-b", "main");
   put("README.md", "no plugin yet\n"); const none = commit("no plugin");
-  put("plugin/skills/check-my-app/SKILL.md", "Read the code.\n"); const live = commit("plugin");
+  const ver = (v) => put("plugin/.claude-plugin/plugin.json", JSON.stringify({ name: "penthera", version: v }));
+  ver("1.0.0"); put("plugin/skills/check-my-app/SKILL.md", "Read the code.\n"); const live = commit("plugin");
   put("README.md", "docs change\n"); const docs = commit("docs only");
-  put("plugin/skills/check-my-app/SKILL.md", "Read all of the code.\n"); const changed = commit("skill change");
+  put("plugin/skills/check-my-app/SKILL.md", "Read all of the code.\n"); const forgot = commit("skill change, same version");
+  ver("1.0.1"); const changed = commit("version");
   run("checkout", "-q", "-b", "side", live);
-  put("plugin/skills/check-my-app/SKILL.md", "Something else.\n"); const side = commit("side");
+  ver("1.0.2"); put("plugin/skills/check-my-app/SKILL.md", "Something else.\n"); const side = commit("side");
 
   it("knows when the plugin folder is the same", () => {
     expect(samePlugin(live, docs, run)).toBe(true);
@@ -34,6 +36,10 @@ describe("plugin-claude-live", () => {
     expect(decide(live, changed, run)).toBe("move");
     expect(decide(null, live, run)).toBe("move");
     expect(decide(live, docs, run)).toBe("same");
+  });
+
+  it("stays, with a reason, when the plugin changed under the same version", () => {
+    expect(decide(live, forgot, run)).toBe("no-bump");
   });
 
   it("never moves backwards, sideways or to a commit without the plugin", () => {

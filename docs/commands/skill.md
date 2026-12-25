@@ -25,7 +25,7 @@ cp -r skills/penthera .claude/skills/penthera     # Claude Code
 ```
 
 Or as a plugin from our own marketplace. It holds only the skill, which runs the
-pinned CLI; it starts no MCP server. (The plugin in Claude's plugin directory is
+pinned CLI; it starts no MCP server. (The plugin we send to Claude's plugin directory is
 [another one](../claude-plugin.md): text only, and it runs nothing.) To add the MCP server, run
 `claude mcp add penthera -- npx -y penthera@2.6.1 mcp` ([mcp.md](mcp.md#claude-code)).
 In Claude Code:

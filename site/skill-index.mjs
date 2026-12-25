@@ -35,10 +35,10 @@ function tarEntry(name, body) {
 
 /** The two files, by path under the site's root. */
 export function skillIndexFiles(root) {
-  const src = join(root, "plugin", "skills", "penthera");
+  const src = join(root, "plugin-cli", "skills", "penthera");
   const names = readdirSync(src, { recursive: true }).map((n) => String(n).replace(/\\/g, "/")).filter((n) => n.endsWith(".md")).sort();
   const archive = gzipSync(Buffer.concat([...names.map((n) => tarEntry(n, readFileSync(join(src, n)))), Buffer.alloc(1024)]), { level: 9 });
-  const { description } = JSON.parse(readFileSync(join(root, "plugin", ".claude-plugin", "plugin.json"), "utf8"));
+  const { description } = JSON.parse(readFileSync(join(root, "plugin-cli", ".claude-plugin", "plugin.json"), "utf8"));
   const index = {
     $schema: "https://schemas.agentskills.io/discovery/0.2.0/schema.json",
     skills: [{

@@ -14,9 +14,10 @@ The question: can a stranger copy something that opens an account, a database or
   name.
 - **Server secrets used in browser code.** A file that runs in the browser, such as a client component or
   anything under a public folder, should not name an admin or service key.
-- **The environment file in the project's history.** Look at the ignore file: does it cover the
-  environment file and its variants? If an environment file with real values is part of the project, treat
-  every value in it as leaked.
+- **An environment file that the ignore file does not cover.** Check the variants too, such as the one for
+  production. An environment file on the user's own computer is normal when it is ignored, and is no finding. If it is
+  not ignored, its values may be shared with everyone who can open the project. You cannot see the
+  history, so say "may be leaked" and put the history under Not checked.
 - **Keys that slip out sideways:** printed in logs, returned in an error message, placed in a web
   address, or included in a sample file with a real value.
 - **A fallback secret.** Code such as "use the setting, or else the word `secret`" gives everyone the

@@ -2,7 +2,7 @@
   "name": "penthera",
   "displayName": "Penthera",
   "version": "2.6.2",
-  "description": "Claude reads your app before you launch and looks for leaked keys, open data, payments that trust the buyer and risky dependencies. It names the file and line, says what it could not check, and changes nothing without your yes.",
+  "description": "Claude reads your app before you launch and looks for leaked keys, open data, payments that trust the buyer and risky dependencies. It names the file and line, says what it could not check, and is told to ask before it changes anything.",
   "author": {
     "name": "Daan van der Zwaag",
     "url": "https://github.com/danoszz"

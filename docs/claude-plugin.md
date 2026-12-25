@@ -7,7 +7,7 @@ description: "Claude reads your app with a checklist and names the file and line
 > **Starter.** For "can Claude look at my app before I launch it, without another
 > program?"
 
-The Penthera plugin in Claude's plugin directory is text only: one skill and five
+The plugin we send to Claude's plugin directory is text only: one skill and five
 reference pages. Claude reads your project with that checklist. The plugin starts
 no program, not the Penthera CLI either.
 
@@ -19,8 +19,8 @@ no program, not the Penthera CLI either.
 | "Can one user open another user's data?" | Claude follows your routes, sign-in and database rules, and answers that one question |
 | "Is any secret key in the code that reaches the browser?" | The keys it found, with the value hidden, and what to do with a key that leaked |
 
-Every answer ends with what was not checked. If you want a fix, Claude shows the
-change first and makes it after you say yes.
+Every answer ends with what was not checked. If you want a fix, the
+skill tells Claude to show the change first and wait for your yes.
 
 ## What it is not
 

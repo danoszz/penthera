@@ -29,12 +29,19 @@ export function samePlugin(a, b, run = git) {
   return ta !== null && ta === tree(b);
 }
 
-/** What to do with the branch: "same", "move", or why not ("no-plugin", "not-ahead"). */
+/** The plugin's own version at a commit, or null. */
+function version(sha, run) {
+  try { return JSON.parse(run("show", `${sha}:${PLUGIN_DIR}/.claude-plugin/plugin.json`)).version ?? null; } catch { return null; }
+}
+
+/** What to do with the branch: "same", "move", or why not ("no-plugin", "not-ahead", "no-bump"). */
 export function decide(current, target, run = git) {
   try { run("rev-parse", `${target}:${PLUGIN_DIR}`); } catch { return "no-plugin"; }
   if (!current) return "move";
   if (samePlugin(current, target, run)) return "same";
   try { run("merge-base", "--is-ancestor", current, target); } catch { return "not-ahead"; }
+  // Claude Code compares versions, so a change under the old number never reaches people who have the plugin.
+  if (version(current, run) === version(target, run)) return "no-bump";
   return "move";
 }
 
@@ -47,8 +54,13 @@ function main() {
   try { current = git("rev-parse", `origin/${BRANCH}`); } catch { /* the branch doesn't exist yet */ }
   const what = decide(current, target);
   const [to, from] = [target.slice(0, 7), current ? current.slice(0, 7) : "(new)"];
-  if (what === "no-plugin" || what === "not-ahead") {
-    console.error(what === "no-plugin" ? `${to} has no ${PLUGIN_DIR}/ folder; ${BRANCH} stays where it is.` : `${to} is not ahead of ${BRANCH} (${from}); refusing to move it backwards or sideways.`);
+  const why = {
+    "no-plugin": `${to} has no ${PLUGIN_DIR}/ folder; ${BRANCH} stays where it is.`,
+    "not-ahead": `${to} is not ahead of ${BRANCH} (${from}); refusing to move it backwards or sideways.`,
+    "no-bump": `${PLUGIN_DIR}/ changed but its version did not. Raise "version" in ${PLUGIN_DIR}/.claude-plugin/plugin.json; ${BRANCH} stays at ${from}.`,
+  }[what];
+  if (why) {
+    console.error(why);
     process.exit(1);
   }
   if (what === "same") {

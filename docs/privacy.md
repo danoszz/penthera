@@ -32,7 +32,7 @@ Other commands stay local unless you opt in. One exception: the git hook downloa
 
 ### The Claude plugin
 
-The plugin in Claude's plugin directory is text only. It has Claude read files in the project you opened; it starts no program, not this CLI either, and sends nothing itself. What Claude reads is handled like the rest of your conversation with Claude, under Anthropic's terms. The other plugin, from our own marketplace, runs this CLI, and the rest of this page applies to it.
+The plugin we send to Claude's plugin directory is text only. It has Claude read files in the project you opened; it starts no program, not this CLI either, and sends nothing itself. What Claude reads is handled like the rest of your conversation with Claude, under Anthropic's terms. The other plugin, from our own marketplace, runs this CLI, and the rest of this page applies to it.
 
 ### Secrets in what Penthera writes
 

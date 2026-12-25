@@ -29,7 +29,7 @@ programs, visit no addresses, and change no files while you check.
 ## How to work
 
 **1. Fit the job to the question.** A question about one thing ("is this key exposed?") gets that one
-answer. Do the full check only when the user asks to check the app or asks if it is ready to launch.
+answer, and what you did not check for it. Do the full check only when the user asks to check the app or asks if it is ready to launch.
 
 **2. Get the map.** Find out what the app is made of: the framework, the pages and server
 routes, the database and how it is reached, sign-in, payments, uploads, AI features, scheduled
@@ -74,7 +74,7 @@ Order by harm: *fix before launch* (someone can take data, money or an account),
 mistake to hurt), *good to know*.
 
 End with **Not checked**. Always include it, also when you found nothing. Name what you did not
-open, and what code cannot show: settings in the hosting and database dashboards, who has access
+open, and what these files cannot show: older versions in the project's history, settings in the hosting and database dashboards, who has access
 to the accounts, and how the live site behaves. Never write that the app is safe or secure.
 
 ## Fixing
@@ -83,6 +83,6 @@ Offer to fix, one finding at a time. Show the change before you make it and wait
 as small as it can be. Afterwards, read the changed lines again and say what now stops the stranger.
 Suggest that the user tries it with a second account.
 
-A secret that was ever in the code or in the project's history counts as leaked. Taking it out of the file is
+A secret that sits in the code, or that the user knows was in an older version, counts as leaked. Taking it out of the file is
 not enough: the user makes a new one at the service that issued it and turns off the old one. That is
 the user's step, because it happens in their account.

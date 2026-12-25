@@ -440,7 +440,8 @@ little-known package, gives install steps or changes the user's machine
 
 - Keep commands, package managers, web addresses and settings file names out of
   the text. `tests/plugin-folder.test.js` lists the words and says why.
-- It has its own version. Raise it only when `plugin/` changes, not with a release.
+- It has its own version. Raise it when `plugin/` changes, not with a release. The
+  workflow fails when the folder changed and the version did not.
 - The `Plugin live` workflow moves the `plugin-claude-live` branch, which the
   directory follows, when a merge to `main` changed `plugin/`. Each move is a new
   version that Anthropic checks again.

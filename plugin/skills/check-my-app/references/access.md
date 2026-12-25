@@ -30,8 +30,9 @@ Also look at:
 
 - **Supabase and other Postgres with row rules.** For every table: is row level security on, and what does each
   policy say? `using (true)` on private data opens it to everyone the policy names. Check reading, adding,
-  changing and deleting apart. An update rule needs `with check`, otherwise a row can be handed to
-  someone else. Look at storage buckets, views and `security definer` functions too.
+  changing and deleting apart. An update rule without `with check` uses its `using` rule for the new
+  row too, so that alone is no finding. Look for a `with check` that is looser than `using`, such as `true`,
+  and for a `using` rule that never asks who owns the row. Look at storage buckets, views and `security definer` functions too.
 - **The service key** (`service_role`, `sb_secret_`) skips all rules. It belongs in server code only, and each use needs its own
   owner check.
 - **Firebase.** Read the rules file for `allow read, write: if true`, for rules that only ask if someone is

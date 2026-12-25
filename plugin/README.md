@@ -17,7 +17,7 @@ A short list, most serious first. Every point names the file and the line, says 
 words what a stranger could do with it, and how sure Claude is. The list ends with what
 was not checked, so a quiet result is never mistaken for a clean one.
 
-If you want a fix, Claude shows the change first and makes it after you say yes.
+If you want a fix, the skill tells Claude to show the change first and wait for your yes.
 
 ## What is in the plugin
 

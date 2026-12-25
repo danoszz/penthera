@@ -409,7 +409,7 @@ describe("the Agent Skill at its well-known address", () => {
       files[name] = tar.toString("utf8", at + 512, at + 512 + size);
       at += 512 + Math.ceil(size / 512) * 512;
     }
-    const src = join(ROOT, "plugin", "skills", "penthera");
+    const src = join(ROOT, "plugin-cli", "skills", "penthera");
     const want = readdirSync(src, { recursive: true }).map((n) => String(n).replace(/\\/g, "/")).filter((n) => statSync(join(src, n)).isFile()).sort();
     expect(Object.keys(files)).toEqual(want);
     expect(want.every((n) => n.endsWith(".md"))).toBe(true);
