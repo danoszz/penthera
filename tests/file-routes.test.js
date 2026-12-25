@@ -8,6 +8,7 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node
 import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
 import { discoverFileRoutes } from "../lib/whitebox/file-routes.js";
+import { discoverAttackSurface } from "../lib/attack-surface.js";
 import { scanRepo } from "../src/scan-repo.js";
 
 let dir;
@@ -115,6 +116,30 @@ describe("a repo scan of these projects", () => {
     expect(r.findings.find((f) => f.title.startsWith("error-leak")).file).toBe("app/api/x/route.ts");
   });
 
+  it("leaves a page about an API alone when package.json names another framework", async () => {
+    const page = "export default function Api() { const r = useRef(); r.current.innerHTML = window.docs; return null; }\n";
+    put({ "src/pages/api/index.tsx": page, "package.json": '{"dependencies":{"react":"19.0.0"},"devDependencies":{"vite":"8.0.0"}}' });
+    expect(discoverFileRoutes(dir)).toEqual([]);
+    for (const dep of ["next", "astro"]) {
+      put({ "package.json": `{"dependencies":{"${dep}":"1.0.0"}}` });
+      expect(urls(discoverFileRoutes(dir))).toEqual(["ALL /api"]);
+    }
+    put({ "package.json": "{ not json" });
+    expect(discoverFileRoutes(dir)).toHaveLength(1);
+  });
+
+  it("still says a vendor folder was not fully checked, though its routes were read", async () => {
+    put({ "pages/api/vendor/list.js": 'export default (req, res) => db.query("SELECT * FROM t WHERE id = " + req.query.id);\n' });
+    const r = await scanRepo(dir);
+    expect(r.attackSurface).toHaveLength(1);
+    expect(JSON.stringify(r.coverage)).toContain('"pages/api/vendor"');
+  });
+
+  it("reads past a file that has a route folder's name", async () => {
+    put({ "src/routes": "just a file\n", "app/api/x/route.ts": "export const GET = () => {};\n" });
+    expect((await scanRepo(dir)).incomplete || []).toEqual([]);
+  });
+
   it("still reads a Worker's entry next to a file route", async () => {
     put({
       "src/index.ts": 'import { spawn } from "node:child_process";\nimport { plan } from "./plan";\nexport default { async fetch(req) { const p = await plan(req); spawn(p.cmd, p.args); return new Response("ok"); } };\n',
@@ -154,9 +179,10 @@ describe("a repo scan of these projects", () => {
   });
 
   it("stays fast on a file made to slow the input reader down", async () => {
-    put({ "pages/api/a.js": "const{".repeat(100_000), "pages/api/b.js": `${"BEGIN ".repeat(100_000)}` });
+    put({ "pages/api/a.js": "const{".repeat(100_000), "pages/api/b.js": "BEGIN ".repeat(100_000), "app/api/c/route.js": "export{".repeat(60_000) });
     const t = performance.now();
     expect(discoverFileRoutes(dir)).toHaveLength(2);
+    expect(discoverAttackSurface(join(dir, "app/api"))).toHaveLength(1);
     expect(performance.now() - t).toBeLessThan(5000);
   });
 

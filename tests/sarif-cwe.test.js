@@ -26,7 +26,7 @@ describe("cweFor", () => {
   it("tells an amount from a role, and labels innerHTML and wildcard CORS", () => {
     const own = { templateId: "client-trusted-value", category: "auth" };
     expect(cweFor({ ...own, title: "Payment amount taken from the client in a.ts" })).toEqual(["CWE-472"]);
-    expect(cweFor({ ...own, title: "Role, plan or account fields taken from the client in a.ts" })).toEqual(["CWE-915"]);
+    expect(cweFor({ ...own, title: "Role, plan or account fields taken from the client in app/api/prices/route.ts" })).toEqual(["CWE-915"]);
     expect(cweFor({ category: "code-pattern", title: "innerHTML in /api/x" })).toEqual(["CWE-79"]);
     expect(cweFor({ category: "code-pattern", title: "cors-wildcard in /api/x" })).toEqual(["CWE-942"]);
   });
