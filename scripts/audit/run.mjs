@@ -766,7 +766,7 @@ async function gateVersionsDocs() {
     // The plugin folder Anthropic's directory reads, and its copy of the skill.
     "plugin/.claude-plugin/plugin.json": readJson(join(ROOT, "plugin/.claude-plugin/plugin.json")).version,
     "plugin/skills/penthera/SKILL.md": readFileSync(join(ROOT, "plugin/skills/penthera/SKILL.md"), "utf-8").match(/^ {2}version:\s*"?([^"\s]+)"?/m)?.[1],
-    // The plugin is skill-only (no MCP server): its skill's `npx -y penthera@<pin>`.
+    // The plugin is skill-only (no MCP server): the `penthera@<pin>` its skill asks for.
     "plugin/skills/penthera/SKILL.md (pin)": skillPin(readFileSync(join(ROOT, "plugin/skills/penthera/SKILL.md"), "utf-8")),
     // The Agent Plugins manifest in the same folder, read by GitHub Copilot and Codex.
     "plugin/plugin.json": readJson(join(ROOT, "plugin/plugin.json")).version,

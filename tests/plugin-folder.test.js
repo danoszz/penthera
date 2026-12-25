@@ -116,6 +116,17 @@ describe("plugin/ folder", () => {
     expect(readFileSync("docs/commands/mcp.md", "utf-8")).toContain(`claude mcp add penthera -- npx -y penthera@${pkg.version} mcp`);
   });
 
+  // The directory's check covers launchers that download and run a package. Its docs
+  // accept asking people to install the tool, so the plugin's text names no launcher.
+  it("names no package launcher, and no command Claude Code runs by itself", () => {
+    for (const f of files(PLUGIN).filter((x) => /\.(?:md|json)$/.test(x))) {
+      const text = readFileSync(f, "utf-8");
+      expect(text, f).not.toMatch(/\b(?:npx|bunx|uvx|pipx|npm\s+(?:exec|x)|(?:pnpm|yarn)\s+dlx|uv\s+(?:run|tool))\b/i);
+      expect(text, f).not.toMatch(/(?:^|\s)!`|^```!/m);
+    }
+    expect(readFileSync(join(PLUGIN, "README.md"), "utf-8")).toContain(`npm install -g penthera@${pkg.version}`);
+  });
+
   it("is the folder the marketplace entry installs", () => {
     const market = JSON.parse(readFileSync(".claude-plugin/marketplace.json", "utf-8"));
     expect(market.plugins.find((p) => p.name === "penthera").source).toBe("./plugin");

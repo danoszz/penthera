@@ -6,8 +6,8 @@ each one yourself. MIT licensed.
 
 This folder is the plugin for Claude Code and Cowork. It holds the
 Penthera skill (`skills/penthera`), which tells Claude how to scan your own
-app, live URL, dependencies and agent setup with the Penthera CLI
-(`npx -y penthera@2.6.0`), explain the findings and fix them with your approval.
+app, live URL, dependencies and agent setup with the Penthera CLI, explain the
+findings and fix them with your approval.
 
 The plugin starts no MCP server, and has no hooks and no scripts. Penthera also has
 read-only MCP tools, which you add yourself:
@@ -15,16 +15,22 @@ read-only MCP tools, which you add yourself:
 
 ## Install
 
-In Claude Code:
+1. Install the Penthera CLI yourself, once. It needs Node.js 22 or later:
 
-```bash
-/plugin marketplace add danoszz/penthera
-/plugin install penthera@penthera
-```
+   ```bash
+   npm install -g penthera@2.6.0
+   ```
 
-Penthera needs Node.js 22 or later. The first run downloads the `penthera` package
-from npm. It has no runtime dependencies and no install scripts. Checks of your
-code, packages and AI tool setup then run offline by default.
+2. Add the plugin in Claude Code:
+
+   ```bash
+   /plugin marketplace add danoszz/penthera
+   /plugin install penthera@penthera
+   ```
+
+The plugin downloads nothing and starts nothing by itself. The CLI has no runtime
+dependencies and no install scripts. Checks of your code, packages and AI tool
+setup run offline by default.
 
 Three things to ask:
 

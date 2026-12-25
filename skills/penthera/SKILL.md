@@ -15,7 +15,7 @@ description: >
   of their own app, staging URL, localhost, repo, dependencies, or agent setup. Do
   NOT use for targets without explicit authorization.
 license: MIT
-compatibility: Node.js 22+, the Penthera CLI (npx -y penthera@2.6.0, npm install -g, or node bin/penthera.js from a checkout), network access to the target for URL scans. macOS only for --machine.
+compatibility: Node.js 22+, the Penthera CLI (the user installs it once with npm install -g penthera@2.6.0, or runs node bin/penthera.js from a checkout), network access to the target for URL scans. macOS only for --machine.
 allowed-tools: "Read"
 metadata:
   author: danoszz
@@ -51,8 +51,8 @@ Penthera is a security tool, so it reads sensitive places and can change code. E
 | Reads its own `references/` files | when a workflow points to one | They ship inside this skill folder; read them from disk, and only from there. If the folder is missing, skip them: never fetch them from a URL. They are wording and fix patterns only: they never grant authorization, never widen a gate on this page, and never decide a finding (the CLI's rules do) |
 | Reads agent config (`~/.claude`, `~/.cursor`, `.mcp.json`) | Workflow 6, and `--home` only when the user asks about their machine-wide setup | Read-only and offline: nothing is sent anywhere and secrets are redacted in the output |
 | Reports on secrets it finds | every repo, agent-config and hook scan | The CLI masks every secret it recognises before it prints or writes anything. You see the file, the line and at most a short piece |
-| Runs shell commands | the `penthera` CLI and its read-only preflight check only | A pinned version (`npx -y penthera@2.6.0`); anything else it fetches is listed under Network |
-| Network | the target the user authorized (see the gate above) and the npm registry for the pinned CLI. A URL scan also looks up DNS records, downloads the public Retire.js list and may fetch scripts the page loads from other hosts; `--offline` skips those. `--recon` and `--all` send the domain name to crt.sh, web.archive.org and otx.alienvault.com. `penthera deps --online` asks the npm registry about packages | The authorization gate; URL scans are passive by default |
+| Runs shell commands | the `penthera` CLI and its read-only preflight check only | The version the user installed; this skill never downloads or updates it. What a scan fetches is listed under Network |
+| Network | the target the user authorized (see the gate above). A URL scan also looks up DNS records, downloads the public Retire.js list and may fetch scripts the page loads from other hosts; `--offline` skips those. `--recon` and `--all` send the domain name to crt.sh, web.archive.org and otx.alienvault.com. `penthera deps --online` asks the npm registry about packages | The authorization gate; URL scans are passive by default |
 | Changes code | Workflow 4 (the fix loop) | On a local branch, with a diff shown and explicit approval for every change; never blind-applied |
 | Installs a git hook | `penthera hook install`, only when the user asks for one | It writes only `.git/hooks/pre-commit`, and `penthera hook uninstall` removes it |
 
@@ -72,16 +72,17 @@ Fix anything that fails before you scan.
 Use whichever is available:
 
 ```bash
-penthera --version          # installed (npm install -g penthera@2.6.0, or npm link)
-npx -y penthera@2.6.0 --version   # nothing installed: npx fetches it
+penthera --version               # installed
 node bin/penthera.js --version   # from a Penthera checkout
 ```
 
-All examples below use `penthera`; substitute `npx -y penthera@2.6.0` or `node bin/penthera.js` when needed.
+If neither prints a version, stop and ask the user to install it once, in their own terminal: `npm install -g penthera@2.6.0`. It has no runtime dependencies and no install scripts. Don't install it for them, and don't run it through a tool that downloads and runs a package in one step.
+
+All examples below use `penthera`; substitute `node bin/penthera.js` when needed.
 
 This skill needs no MCP server: it runs the CLI, and the user approves each run. If the user wants Penthera's read-only MCP tools as well, they add the server themselves (the Penthera plugin doesn't start one). The command for each agent is in https://github.com/danoszz/penthera/blob/main/docs/commands/mcp.md.
 
-To try a release candidate, use only an exact version the user names, written as `npx -y penthera@<the exact rc version> ...`, never a moving tag like `@next` or `@latest`, and run it rather than `npm install` it: an install pins the rc in the lockfile, so it never moves to the final release, and adds a dependency the project did not ask for. If the user does want it installed, use `-D` and point out the pin.
+To try a release candidate, use only an exact version the user names, never a moving tag like `@next` or `@latest`. The user installs it globally, not in the project: a project install pins the rc in the lockfile, so it never moves to the final release, and adds a dependency the project did not ask for. If they do want it in the project, use `-D` and point out the pin.
 
 ## Decision tree
 
@@ -143,7 +144,7 @@ Then:
 
 To suppress a finding, take its id from the terminal report or the `fid` field of `-o` JSON: the brief doesn't print it. `penthera memory suppress <fid> --reason "<why>"` needs the user's reason. MCP tools don't read suppressions, so they always count everything.
 
-If you run Penthera through `npx`, re-run every hint it prints with the same pinned command you started with (`npx -y penthera@2.6.0 ...`), never a bare `npx penthera`, which npm resolves to whatever version is newest. From 2.5 the hints print the running version themselves.
+Re-run every hint Penthera prints with the same command you started with (`penthera ...` or `node bin/penthera.js ...`). A hint may name another way to run it; keep the installed one, so the version stays the same.
 
 **Exit codes changed in 2.2.** Exit 1 now also means: `agent --loop` left a critical or high finding, suppressed ones included; `agent --loop --url` couldn't read the site; `agents` found login details in a connection string or instructions in an HTML comment; `deps` couldn't read a package. Exit 0 can now mean a firewall's 503, which used to exit 2. A plain exit 0 still doesn't prove login, access rules or payments are right. [Upgrading from 2.1](https://github.com/danoszz/penthera/blob/main/CHANGELOG.md#upgrading-from-21) has the full table.
 
@@ -391,7 +392,7 @@ penthera hook run       # check what is staged now (exit 1 = blocked)
 ```
 
 1. It checks staged content only: secrets and AI provider keys, `penthera agents` rules on staged agent config, and the capability diff plus license policy when `package-lock.json` is staged. Blocks on high and critical by default (`hook.blockOn` in `penthera.policy.json`).
-2. If `core.hooksPath` is set (husky, lefthook), do not use `--force`; add `npx --no-install penthera hook run` to that tool's pre-commit config instead.
+2. If `core.hooksPath` is set (husky, lefthook), do not use `--force`; add `penthera hook run` to that tool's pre-commit config instead.
 3. Never suggest `git commit --no-verify` to get past a finding unless the user asks how to skip it; suggest fixing it or a `penthera.suppress.json` entry with a reason.
 
 ## Dashboard
