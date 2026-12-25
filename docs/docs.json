@@ -57,6 +57,7 @@
         "pages": [
           "commands/agents",
           "use-cases/check-mcp-server",
+          "claude-plugin",
           "commands/skill",
           "commands/mcp",
           "agents-safely",

@@ -282,7 +282,7 @@ describe("the reason line reaches the reader", () => {
     expect(lines[2]).toMatch(/^The CLI exits 1 on this:/);
   });
 
-  it.each(["skills/penthera/SKILL.md", "plugin/skills/penthera/SKILL.md"])("%s says to keep it", (path) => {
+  it.each(["skills/penthera/SKILL.md", "plugin-cli/skills/penthera/SKILL.md"])("%s says to keep it", (path) => {
     expect(readFileSync(new URL(`../${path}`, import.meta.url), "utf-8")).toContain("the reason line under it when there is one");
   });
 

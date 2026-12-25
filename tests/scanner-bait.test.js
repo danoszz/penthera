@@ -22,9 +22,10 @@ const tracked = ls.status === 0 ? ls.stdout.split("\0").filter(Boolean) : [];
 const read = (rel) => { try { return readFileSync(join(ROOT, rel), "utf-8"); } catch { return ""; } };
 const j = (...p) => p.join("");
 
-// The only skills in the tree: ours, its plugin copy, and two harmless fixtures.
+// The only skills in the tree: ours, its plugin copy, the text-only one, and two harmless fixtures.
 const SKILLS = [
-  "plugin/skills/penthera/SKILL.md",
+  "plugin-cli/skills/penthera/SKILL.md",
+  "plugin/skills/check-my-app/SKILL.md",
   "skills/penthera/SKILL.md",
   "tests/fixtures/agents/clean/skills/release-notes/SKILL.md",
   "tests/fixtures/aibom/app/.claude/skills/triage/SKILL.md",

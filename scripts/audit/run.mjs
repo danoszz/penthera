@@ -763,13 +763,14 @@ async function gateVersionsDocs() {
     'package-lock.json packages[""]': lock.packages?.[""]?.version,
     ".claude-plugin/plugin.json": readJson(join(ROOT, ".claude-plugin/plugin.json")).version,
     ".claude-plugin/marketplace.json": readJson(join(ROOT, ".claude-plugin/marketplace.json")).metadata?.version,
-    // The plugin folder Anthropic's directory reads, and its copy of the skill.
-    "plugin/.claude-plugin/plugin.json": readJson(join(ROOT, "plugin/.claude-plugin/plugin.json")).version,
-    "plugin/skills/penthera/SKILL.md": readFileSync(join(ROOT, "plugin/skills/penthera/SKILL.md"), "utf-8").match(/^ {2}version:\s*"?([^"\s]+)"?/m)?.[1],
+    // The plugin our own marketplace installs, and its copy of the skill. (plugin/, the
+    // text-only one for Anthropic's directory, has a version of its own.)
+    "plugin-cli/.claude-plugin/plugin.json": readJson(join(ROOT, "plugin-cli/.claude-plugin/plugin.json")).version,
+    "plugin-cli/skills/penthera/SKILL.md": readFileSync(join(ROOT, "plugin-cli/skills/penthera/SKILL.md"), "utf-8").match(/^ {2}version:\s*"?([^"\s]+)"?/m)?.[1],
     // The plugin is skill-only (no MCP server): the `penthera@<pin>` its skill asks for.
-    "plugin/skills/penthera/SKILL.md (pin)": skillPin(readFileSync(join(ROOT, "plugin/skills/penthera/SKILL.md"), "utf-8")),
+    "plugin-cli/skills/penthera/SKILL.md (pin)": skillPin(readFileSync(join(ROOT, "plugin-cli/skills/penthera/SKILL.md"), "utf-8")),
     // The Agent Plugins manifest in the same folder, read by GitHub Copilot and Codex.
-    "plugin/plugin.json": readJson(join(ROOT, "plugin/plugin.json")).version,
+    "plugin-cli/plugin.json": readJson(join(ROOT, "plugin-cli/plugin.json")).version,
     "skills/penthera/SKILL.md": skill,
     "CITATION.cff": citation,
     "docs/METHODOLOGY.md (How to cite)": howToCite,
@@ -782,7 +783,7 @@ async function gateVersionsDocs() {
   // The plugin and repo MCP launch lines pin a stable release, so during a
   // release candidate they may stay on the newest stable one (ACTION_PIN).
   const stable = /-/.test(v) ? ACTION_PIN.tag.slice(1) : v;
-  const stablePins = new Set(["plugin/skills/penthera/SKILL.md (pin)", ".mcp.json (pin)"]);
+  const stablePins = new Set(["plugin-cli/skills/penthera/SKILL.md (pin)", ".mcp.json (pin)"]);
   for (const [file, got] of Object.entries(found)) {
     if (got === v || (stablePins.has(file) && got === stable)) continue;
     notes.push(`Version drift: ${file} has ${got ?? "none"}, package.json has ${v}${stablePins.has(file) && stable !== v ? ` (or the stable ${stable})` : ""}`);

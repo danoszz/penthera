@@ -381,13 +381,10 @@ live once a maintainer approves it with 2FA. **Do not run `npm publish` locally.
    - `skills/penthera/SKILL.md` (`metadata.version`)
    - `.claude-plugin/plugin.json` (`version`)
    - `.claude-plugin/marketplace.json` (`metadata.version`)
-   - `plugin/.claude-plugin/plugin.json` (`version`), `plugin/skills/penthera/SKILL.md`
-     (a copy of the skill, whose `npx -y penthera@<version>` lines are the
-     plugin's pin), plus the Agent Plugins copy `plugin/plugin.json`; a test keeps
-     them equal. The plugin is skill-only: no `.mcp.json` or `mcp.json` in `plugin/`,
-     because Anthropic's directory refuses local MCP servers from unverified publishers.
-     It also ships only Markdown, text, JSON, YAML and images (plus the licence and
-     readme), so the copy leaves out `skills/penthera/scripts/`; a test checks both
+   - `plugin-cli/.claude-plugin/plugin.json` (`version`), `plugin-cli/skills/penthera/SKILL.md`
+     (a copy of the skill, without its scripts), plus the Agent Plugins copy
+     `plugin-cli/plugin.json`; a test keeps them equal. This is the plugin our own
+     marketplace installs. `plugin/` is another one: see "Anthropic's plugin directory" below
    - `CITATION.cff` (`version`)
    - `docs/METHODOLOGY.md` (the "How to cite" block)
    - `server.json` (`version` and `packages[0].version`) and the pins in
@@ -421,13 +418,8 @@ live once a maintainer approves it with 2FA. **Do not run `npm publish` locally.
 6. Approve the staged version with 2FA: npmjs.com → penthera → Staged Packages →
    Approve, or `npm stage list penthera` and `npm stage approve <stage-id>`.
    Check the file list and provenance before you approve.
-   Once npm serves it as `latest`, two places follow:
-   - **Anthropic's plugin directory follows the `plugin-claude-live` branch.** The
-     `Plugin live` workflow moves that branch to the newest commit on `main`
-     whose plugin skill pins the version npm serves, within the hour or
-     on the next push to `main`, and only forward. Nothing to do by hand.
-   - **The official MCP Registry** needs one publish from `main`:
-     `mcp-publisher login github`, then `mcp-publisher publish`.
+   Once npm serves it as `latest`, the official MCP Registry needs one publish
+   from `main`: `mcp-publisher login github`, then `mcp-publisher publish`.
 7. After the version is live, update every pin users copy: `penthera@<version>`
    across `README.md`, `AGENTS.md`, `docs/`, `skills/penthera/SKILL.md` and
    `llms-install.md`, the action SHA in `docs/commands/action.md` and
@@ -437,3 +429,19 @@ live once a maintainer approves it with 2FA. **Do not run `npm publish` locally.
    `docs/examples/pr-dependency-review.yml`.
 8. Optional: `npm run package:skill` and attach the zip to the release for
    Claude.ai uploads.
+
+### Anthropic's plugin directory
+
+`plugin/` is the plugin in Anthropic's directory. It is text only: Claude reads
+the user's code with a checklist and runs nothing. The directory refuses a
+plugin from a publisher without its Verified status when the text runs a
+little-known package, gives install steps or changes the user's machine
+(refused on 25 December 2026). So:
+
+- Keep commands, package managers, web addresses and settings file names out of
+  the text. `tests/plugin-folder.test.js` lists the words and says why.
+- It has its own version. Raise it only when `plugin/` changes, not with a release.
+- The `Plugin live` workflow moves the `plugin-claude-live` branch, which the
+  directory follows, when a merge to `main` changed `plugin/`. Each move is a new
+  version that Anthropic checks again.
+- Everything that runs the CLI belongs in `plugin-cli/`.

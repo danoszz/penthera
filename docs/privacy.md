@@ -30,6 +30,10 @@ Other commands stay local unless you opt in. One exception: the git hook downloa
 
 `penthera mcp` talks to your agent over stdin and stdout and opens no port. Of its tools, only `scan_url` uses the network, and it stays on the target and the hosts you listed with `--allow-host`. A redirect may also move between the apex and `www.`, or to a subdomain of the target, never to a sibling or a parent host. It never contacts the hosts above, and it uses the vendored Retire.js snapshot. Without `--offline` it makes the same DNS lookups as a URL scan. See [docs/commands/mcp.md](commands/mcp.md).
 
+### The Claude plugin
+
+The plugin in Claude's plugin directory is text only. It has Claude read files in the project you opened; it starts no program, not this CLI either, and sends nothing itself. What Claude reads is handled like the rest of your conversation with Claude, under Anthropic's terms. The other plugin, from our own marketplace, runs this CLI, and the rest of this page applies to it.
+
 ### Secrets in what Penthera writes
 
 Every output goes through one secret scrubber (`lib/scrub.js`): the terminal

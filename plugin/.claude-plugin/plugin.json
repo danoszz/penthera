@@ -1,7 +1,8 @@
 {
   "name": "penthera",
-  "version": "2.6.1",
-  "description": "Check your vibe-coded app for leaked keys, open data and risky packages before you launch. Free, runs on your machine.",
+  "displayName": "Penthera",
+  "version": "2.6.2",
+  "description": "Claude reads your app before you launch and looks for leaked keys, open data, payments that trust the buyer and risky dependencies. It names the file and line, says what it could not check, and changes nothing without your yes.",
   "author": {
     "name": "Daan van der Zwaag",
     "url": "https://github.com/danoszz"
@@ -9,20 +10,9 @@
   "icon": "./.claude-plugin/icon.png",
   "homepage": "https://penthera.org",
   "repository": "https://github.com/danoszz/penthera",
-  "documentationUrl": "https://docs.penthera.org",
+  "documentationUrl": "https://docs.penthera.org/claude-plugin",
   "supportUrl": "https://github.com/danoszz/penthera/issues",
   "privacyPolicyUrl": "https://docs.penthera.org/privacy",
   "license": "MIT",
-  "keywords": [
-    "security",
-    "scanner",
-    "pentest",
-    "owasp",
-    "sarif",
-    "cli",
-    "vibecoding",
-    "supply-chain",
-    "ai-security",
-    "nis2"
-  ]
+  "keywords": ["security", "code-review", "secrets", "access-control", "owasp", "vibecoding", "launch-checklist"]
 }
