@@ -79,9 +79,11 @@ const SEV_RANK = { critical: 0, high: 1, medium: 2, low: 3, info: 4 };
  * Add the settings checks' findings to the scan's. A wildcard CORS hit the
  * route scan already reported for the same file is the same problem: the route
  * scan's finding stays (baselines and suppressions know it), unless the
- * settings check rates it worse. Repeats within the checks go too.
+ * settings check rates it worse. In a file only route-checked since 2.7
+ * (pages/api, SvelteKit) it is the settings finding they know, and that one
+ * has the line, so it stays there. Repeats within the checks go too.
  */
-function mergeSettings(result, findings) {
+function mergeSettings(result, findings, newlyRouted) {
   const corsFiles = new Map();
   for (const f of result.findings) {
     if (f.category === "code-pattern" && f.pattern === "cors-wildcard" && f.file) corsFiles.set(f.file, f);
@@ -89,7 +91,10 @@ function mergeSettings(result, findings) {
   const seen = new Set(result.findings.map(findingKey));
   for (const f of findings) {
     const same = f.category === "cors" ? corsFiles.get(f.file) : null;
-    if (same && (SEV_RANK[same.severity] ?? 5) <= (SEV_RANK[f.severity] ?? 5)) continue;
+    if (same && newlyRouted.has(f.file)) {
+      result.findings = result.findings.filter((x) => x !== same);
+      corsFiles.delete(f.file);
+    } else if (same && (SEV_RANK[same.severity] ?? 5) <= (SEV_RANK[f.severity] ?? 5)) continue;
     const k = findingKey(f);
     if (seen.has(k)) continue;
     seen.add(k);
@@ -200,8 +205,9 @@ export async function scanRepo(repoPath, opts = {}) {
   };
 
   let settings = null;
+  let fileRoutes = [];
   const finish = () => {
-    if (settings) mergeSettings(result, settings.findings);
+    if (settings) mergeSettings(result, settings.findings, new Set(fileRoutes.map((r) => r.filePath)));
     result.coverage = buildCoverage(repoPath, result, { ignored });
     delete result.sinkMinified; // in the coverage ledger now
     result.duration = Date.now() - startTime;
@@ -376,21 +382,22 @@ export async function scanRepo(repoPath, opts = {}) {
     // ── Phase 2: Discover attack surface ───────────────────────────────────
     progress("Discovering attack surface from filesystem...");
     result.apiRoot = apiRoot;
-    // A Next.js app folder: URLs come from its folders, and file paths are the repo's.
-    if (appRoot) result.routeFilesFrom = repoPath;
+    // URLs come from the folders of a Next.js app folder. File paths are the repo's, except
+    // under --api-root, which may point outside it.
+    if (!opts.apiRoot) result.routeFilesFrom = repoPath;
     result.attackSurface = appRoot
       ? discoverAttackSurface(apiRoot, { appDir: appRoot, repoRoot: repoPath, refused })
-      : discoverAttackSurface(apiRoot, { refused });
+      : discoverAttackSurface(apiRoot, opts.apiRoot ? { refused } : { repoRoot: repoPath, refused });
     reportRefused();
   }
 
   // The Next.js Pages Router and SvelteKit name a route by its file. An app folder and
   // pages/api can live side by side, so these are added to what was found.
-  const fileRoutes = opts.apiRoot ? [] : discoverFileRoutes(repoPath, { refused });
-  reportRefused();
-  if (result.attackSurface.length > 0 && fileRoutes.length > 0) {
-    const base = result.routeFilesFrom || resolve(apiRoot, "..", "..");
-    result.attackSurface.push(...fileRoutes.map((r) => ({ ...r, filePath: relative(base, resolve(repoPath, r.filePath)).split(sep).join("/") })));
+  if (!opts.apiRoot) {
+    const have = new Set(result.attackSurface.map((r) => r.filePath));
+    fileRoutes = discoverFileRoutes(repoPath, { refused }).filter((r) => !have.has(r.filePath));
+    reportRefused();
+    if (have.size > 0) result.attackSurface.push(...fileRoutes);
   }
 
   // An auto-detected routes/ or api/ folder without route.js/ts is an Express-style
@@ -399,9 +406,11 @@ export async function scanRepo(repoPath, opts = {}) {
     progress("Scanning for Express/Hono/Fastify routes...");
     // How many routes it found, or that it found none, is coverage (lib/coverage.js), not a finding.
     const fwRoutes = discoverFrameworkRoutes(repoPath, { refused });
+    // A Worker's entry is read whenever no server routes were found: a file route next to it
+    // must not hide it. In a file route's own file, only a named framework's routes add to it.
     const known = new Set(fileRoutes.map((r) => r.filePath));
-    const both = [...fwRoutes.filter((r) => !known.has(r.filePath.split(sep).join("/"))), ...fileRoutes];
-    const found = both.length ? both : workerRoutes(repoPath, refused);
+    const server = fwRoutes.length ? fwRoutes : workerRoutes(repoPath, refused);
+    const found = [...server.filter((r) => r.framework !== "node" || !known.has(r.filePath.split(sep).join("/"))), ...fileRoutes];
     reportRefused();
     if (found.length > 0) {
       result.apiRoot = null;
@@ -455,9 +464,8 @@ export async function scanRepo(repoPath, opts = {}) {
     }
   }
 
-  // Route file paths are relative to the repo for framework routes and for a Next.js
-  // app folder (routeFilesFrom), and to apiRoot/../.. for app/api alone; findings
-  // carry the repo-relative path.
+  // Route file paths are relative to the repo, and to apiRoot/../.. under --api-root;
+  // findings carry the repo-relative path.
   const repoRelative = (filePath) => {
     const base = result.routeFilesFrom || (result.apiRoot ? resolve(result.apiRoot, "..", "..") : repoPath);
     const abs = resolve(base, filePath);

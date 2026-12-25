@@ -4,7 +4,7 @@
  * route checks did not run.
  */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
 import { discoverFileRoutes } from "../lib/whitebox/file-routes.js";
@@ -31,9 +31,19 @@ describe("discoverFileRoutes", () => {
       "pages/api/opt/[[...x]].js": "// method === \"POST\"\nexport default () => {};",
       "pages/index.js": "export default () => null;",
       "pages/api/types.d.ts": "export type A = 1;",
-      "pages/api/users/user.test.ts": "test();",
     });
     expect(urls(discoverFileRoutes(dir))).toEqual(["ALL /api", "GET,DELETE /api/files/:path*", "ALL /api/opt/:x*", "PUT /api/users/:id"]);
+  });
+
+  it("reads what Next.js serves: a test file, a .tsx file and folders named vendor or build", () => {
+    put({
+      "pages/api/debug.test.js": "export default () => {};",
+      "pages/api/og.tsx": "export default () => {};",
+      "pages/api/vendor/list.js": "export default () => {};",
+      "pages/api/build/index.js": "export default () => {};",
+      "pages/api/node_modules/x/index.js": "export default () => {};",
+    });
+    expect(urls(discoverFileRoutes(dir))).toEqual(["ALL /api/build", "ALL /api/debug.test", "ALL /api/og", "ALL /api/vendor/list"]);
   });
 
   it("reads SvelteKit endpoints, form actions, groups and matchers", () => {
@@ -47,14 +57,30 @@ describe("discoverFileRoutes", () => {
     expect(urls(discoverFileRoutes(dir))).toEqual(["GET /", "GET,POST /api/shows/:id", "GET,POST /settings"]);
   });
 
-  it("names a route file that is a link to nothing", async () => {
-    const { symlinkSync } = await import("node:fs");
+  it("names a route file that is a link to nothing", () => {
     put({ "pages/api/a.js": "export default () => {};" });
     symlinkSync(join(dir, "gone.js"), join(dir, "pages/api/b.js"));
     const refused = [];
     discoverFileRoutes(dir, { refused });
     expect(refused).toHaveLength(1);
     expect(refused[0].reason).toContain("link to nothing");
+  });
+});
+
+describe("a route folder that is a link", () => {
+  it("is followed inside the project and named when it leaves it", () => {
+    put({ "real/a.js": "export default () => {};", "pages/index.js": "export default () => null;" });
+    symlinkSync(join(dir, "real"), join(dir, "pages/api"));
+    expect(urls(discoverFileRoutes(dir))).toEqual(["ALL /api/a"]);
+
+    const outside = mkdtempSync(join(tmpdir(), "penthera-outside-"));
+    try {
+      mkdirSync(join(dir, "src"));
+      symlinkSync(outside, join(dir, "src/routes"));
+      const refused = [];
+      discoverFileRoutes(dir, { refused });
+      expect(refused.map((r) => r.reason)).toEqual(["it is a linked folder outside the project"]);
+    } finally { rmSync(outside, { recursive: true, force: true }); }
   });
 });
 
@@ -87,6 +113,51 @@ describe("a repo scan of these projects", () => {
     });
     const r = await scanRepo(dir);
     expect(r.findings.find((f) => f.title.startsWith("error-leak")).file).toBe("app/api/x/route.ts");
+  });
+
+  it("still reads a Worker's entry next to a file route", async () => {
+    put({
+      "src/index.ts": 'import { spawn } from "node:child_process";\nimport { plan } from "./plan";\nexport default { async fetch(req) { const p = await plan(req); spawn(p.cmd, p.args); return new Response("ok"); } };\n',
+      "src/plan.ts": "export const plan = (r) => r.json();\n",
+    });
+    const alone = (await scanRepo(dir)).findings.filter((f) => f.pattern === "command-injection");
+    expect(alone).toHaveLength(1);
+    for (const p of ["src/routes/+page.server.ts", "pages/api/a.js"]) {
+      put({ [p]: "export const load = () => {};\nexport default () => {};\n" });
+      const r = await scanRepo(dir);
+      expect(r.findings.filter((f) => f.pattern === "command-injection")).toEqual(alone);
+      expect(r.attackSurface.map((x) => x.filePath)).toContain("src/index.ts");
+      rmSync(join(dir, p));
+    }
+  });
+
+  it("names every route file from the project's own folder, in every layout", async () => {
+    const route = "export async function GET() {}\n";
+    const layouts = [
+      ["src/app/api/x/route.ts", "src/pages/api/y.js"],
+      ["src/app/api/x/route.ts", "pages/api/y.js"],
+      ["routes/x/route.ts", "src/routes/api/+server.ts"],
+    ];
+    for (const [i, paths] of layouts.entries()) {
+      const at = paths.map((p) => `p${i}/${p}`);
+      put(Object.fromEntries(at.map((p) => [p, route])));
+      const r = await scanRepo(join(dir, `p${i}`));
+      expect(r.attackSurface.map((x) => x.filePath).sort()).toEqual([...paths].sort());
+    }
+  });
+
+  it("keeps the settings finding, with its line, for wildcard CORS in pages/api", async () => {
+    put({ "src/pages/api/c.js": 'export default function h(req, res) {\n  res.setHeader("Access-Control-Allow-Origin", req.headers.origin || "*");\n}\n' });
+    const cors = (await scanRepo(dir)).findings.filter((f) => /cors/i.test(`${f.category} ${f.title}`));
+    expect(cors).toHaveLength(1);
+    expect(cors[0]).toMatchObject({ category: "cors", file: "src/pages/api/c.js", line: 2 });
+  });
+
+  it("stays fast on a file made to slow the input reader down", async () => {
+    put({ "pages/api/a.js": "const{".repeat(100_000), "pages/api/b.js": `${"BEGIN ".repeat(100_000)}` });
+    const t = performance.now();
+    expect(discoverFileRoutes(dir)).toHaveLength(2);
+    expect(performance.now() - t).toBeLessThan(5000);
   });
 
   it("counts SvelteKit route files as read, and no others", async () => {

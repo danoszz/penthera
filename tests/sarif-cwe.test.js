@@ -23,6 +23,14 @@ describe("cweFor", () => {
     expect(cweFor({ cwe: "CWE-x", category: "sqli" })).toEqual(["CWE-89"]);
   });
 
+  it("tells an amount from a role, and labels innerHTML and wildcard CORS", () => {
+    const own = { templateId: "client-trusted-value", category: "auth" };
+    expect(cweFor({ ...own, title: "Payment amount taken from the client in a.ts" })).toEqual(["CWE-472"]);
+    expect(cweFor({ ...own, title: "Role, plan or account fields taken from the client in a.ts" })).toEqual(["CWE-915"]);
+    expect(cweFor({ category: "code-pattern", title: "innerHTML in /api/x" })).toEqual(["CWE-79"]);
+    expect(cweFor({ category: "code-pattern", title: "cors-wildcard in /api/x" })).toEqual(["CWE-942"]);
+  });
+
   it("names each cookie flag that is missing", () => {
     expect(cweFor({ category: "cookie", title: 'Cookie "s" missing HttpOnly, missing Secure, missing SameSite' })).toEqual(["CWE-1004", "CWE-614", "CWE-1275"]);
   });
@@ -54,6 +62,17 @@ describe("SARIF CWE tags", () => {
     expect(r.tool.driver.rules).toHaveLength(1);
     expect(r.tool.driver.rules[0].properties.tags.join(" ")).not.toContain("cwe");
     expect(r.results.map((x) => x.properties.cwe[0])).toEqual(["CWE-89", "CWE-22"]);
+  });
+
+  it("tags a rule the same way whatever else the scan found", () => {
+    const r = run([{ severity: "critical", title: "command-injection in a.js", pattern: "command-injection", category: "code-pattern", url: "a.js", line: 1 }]);
+    expect(r.tool.driver.rules[0].properties.tags.join(" ")).not.toContain("cwe");
+    expect(r.results[0].properties.cwe).toEqual(["CWE-78"]);
+  });
+
+  it("puts a route's finding in its file, not at its URL", () => {
+    const r = run([{ severity: "low", title: "error-leak in /api/x", category: "code-pattern", url: "/api/x", file: "app/api/x/route.ts" }]);
+    expect(r.results[0].locations[0].physicalLocation.artifactLocation.uri).toBe("app/api/x/route.ts");
   });
 
   it("adds nothing to a finding with no clear CWE", () => {
