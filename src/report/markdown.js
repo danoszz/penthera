@@ -118,7 +118,7 @@ export function formatMarkdownReport(raw, opts = {}) {
     lines.push(`| New findings | ${opts.baseline.newCount} |`);
     lines.push(`| Resolved since baseline | ${opts.baseline.resolvedCount} |`);
     lines.push(`| Unchanged | ${opts.baseline.unchangedCount} |`);
-    if (opts.baseline.notCheckedCount) lines.push(`| Not checked again (the address names an action) | ${opts.baseline.notCheckedCount} |`);
+    if (opts.baseline.notCheckedCount) lines.push(`| Not checked again (this scan left out the route or parameter) | ${opts.baseline.notCheckedCount} |`);
     lines.push("");
   }
 

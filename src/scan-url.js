@@ -61,7 +61,7 @@ import { probeEmailDns, sharedHostDomain } from "../lib/blackbox/email-dns.js";
 import { probeBundleSecrets } from "../lib/blackbox/bundle-secrets.js";
 import { resolveAuth } from "./utils/auth.js";
 import { normalizeBaseUrl, isPrivateHost, joinUrl } from "./utils/url.js";
-import { safeFetch, readBody, createEgressContext, runWithEgress, scanMethods, egressSummary, probeErrors } from "./utils/http.js";
+import { safeFetch, readBody, leaveOut, createEgressContext, runWithEgress, scanMethods, egressSummary, probeErrors } from "./utils/http.js";
 import { RECON_HOSTS } from "../lib/recon.js";
 import { dedupeFindings } from "./cli/merge-results.js";
 
@@ -84,6 +84,17 @@ function isHtmlPage(body) {
 // phpinfo() and mod_status are HTML pages, so they are known by their own text.
 const PHPINFO_RE = /<title>[^<]{0,80}phpinfo\(\)[^<]{0,80}<\/title>/i;
 const SERVER_STATUS_RE = /Apache Server Status for|Server uptime:|Total accesses:/i;
+
+/** --recon: which addresses from the public archives still answer? */
+export async function visitArchived(target, paths) {
+  const live = [];
+  for (const path of paths) {
+    if (leaveOut(path)) continue;
+    const res = await safeFetch(`${target}${path}`, { timeout: 5_000, probe: "recon" });
+    if (res && res.status !== 404 && res.status < 500) live.push({ path, status: res.status, size: 0 });
+  }
+  return live;
+}
 
 /**
  * Run a full black-box scan against a URL.
@@ -559,15 +570,10 @@ async function scanUrlInContext(target, opts) {
       // Add recon-discovered endpoints to the discovery pool
       if (result.recon.endpoints.length > 0) {
         progress(`Probing ${result.recon.endpoints.length} historically known endpoints...`);
-        for (const path of result.recon.endpoints.slice(0, 50)) {
-          const res = await safeFetch(`${target}${path}`, { timeout: 5_000, probe: "recon" });
-          if (res && res.status !== 404 && res.status < 500) {
-            const alreadyKnown = filtered.some((ep) => ep.path === path);
-            if (!alreadyKnown) {
-              filtered.push({ path, status: res.status, size: 0 });
-              result.endpoints.discovered++;
-            }
-          }
+        for (const ep of await visitArchived(target, result.recon.endpoints.slice(0, 50))) {
+          if (filtered.some((known) => known.path === ep.path)) continue;
+          filtered.push(ep);
+          result.endpoints.discovered++;
         }
         // Update byStatus
         result.endpoints.byStatus = {};

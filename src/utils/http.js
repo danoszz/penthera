@@ -24,7 +24,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { readFileSync } from "node:fs";
 import { registrableDomain, redirectStaysOnTarget } from "./url.js";
-import { actionPath } from "./action-path.js";
+import { LEFT_OUT, actionParam, actionPath, plainRoute } from "./action-path.js";
 
 const DEFAULT_TIMEOUT = 8_000;
 const MAX_REDIRECTS = 10;
@@ -83,6 +83,7 @@ export function createEgressContext(opts = {}) {
     rateLimit: opts.rateLimit > 0 ? opts.rateLimit : 0,
     methods: opts.methods ? new Set(opts.methods.map((m) => m.toUpperCase())) : null,
     skippedActions: new Set(), // routes of the app a check left out because they name an action
+    leftOut: { routes: new Set(), params: new Set() }, // those, the guesses and the parameters, for the comparison
     nextSlot: 0,          // epoch ms of the next free request slot
     contacted: new Map(), // host -> request count
     blocked: new Map(),   // host -> refused request count
@@ -111,13 +112,29 @@ export function readsOnly(ctx = currentEgress()) {
 
 /**
  * Some apps act on a plain GET: a cron job, /users/{id}/delete. A scan that
- * only reads leaves such a route of the app's own list alone, and says so.
+ * only reads leaves such a route alone, and says so when it comes from the app.
  * @param {string} route a path or template, e.g. /users/{id}/delete
+ * @param {{ guess?: boolean }} [opts] guess: it comes from our own word list
  */
-export function leaveOut(route, ctx = currentEgress()) {
+export function leaveOut(route, { guess = false } = {}) {
+  const ctx = currentEgress();
   if (!readsOnly(ctx) || !actionPath(route)) return false;
-  ctx.skippedActions.add(route);
+  if (!guess) ctx.skippedActions.add(route);
+  notVisited(route);
   return true;
+}
+
+/** The same for a parameter: a scan that only reads never says ?action= or ?delete= to a route. */
+export function leaveOutParam(name) {
+  const ctx = currentEgress();
+  if (!readsOnly(ctx) || !actionParam(name)) return false;
+  ctx.leftOut.params.add(name);
+  return true;
+}
+
+/** Remember a route this run does not visit, so an older finding on it doesn't count as resolved. */
+export function notVisited(route) {
+  currentEgress()?.leftOut.routes.add(plainRoute(route));
 }
 
 /** Run `fn` with `ctx` as the active egress context (propagates across awaits). */
@@ -518,6 +535,7 @@ export function egressSummary(ctx = currentEgress()) {
     blocked: sortHosts(ctx.blocked),
     ...(readsOnly(ctx) ? { readOnly: true } : {}),
     ...(ctx.skippedActions.size ? { skippedActions: { count: ctx.skippedActions.size, routes: [...ctx.skippedActions].sort().slice(0, 50) } } : {}),
+    [LEFT_OUT]: ctx.leftOut,
   };
 }
 

@@ -631,8 +631,11 @@ The HTTP client enforces this for every check (`src/utils/http.js`): a default
 scan refuses any other `POST` and every `PUT`, `PATCH` and `DELETE`. Some apps
 also act on a plain `GET`, such as a cron job. So a default scan doesn't guess
 addresses with an action in their name (`src/utils/action-path.js`), doesn't
-visit the ones listed in the app's OpenAPI file or `robots.txt`, and names
-those in the report. This goes by the name and it isn't a wall: an app that
+visit the ones it reads in the app's OpenAPI file, `robots.txt` or scripts or,
+with `--recon`, in public archives. The report counts those and names up to
+five, and the JSON report lists up to 50. A finding from an older report whose
+route or parameter was left out counts as not checked again, not as resolved.
+This goes by the name and it isn't a wall: an app that
 changes data on a `GET` with another name still does so when the scan visits
 it, the address you give is always visited, and a redirect your app sends is
 followed as a browser would. `--deep`, `--fuzz` and `--adaptive` do visit such
