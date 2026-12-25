@@ -105,10 +105,15 @@ describe("plugin/ folder", () => {
     expect(market.plugins.find((p) => p.name === "penthera").mcpServers).toBeUndefined();
   });
 
-  it("tells the user how to add the MCP server themselves, pinned", () => {
-    const v = pkg.version;
-    const add = `claude mcp add penthera -- npx -y penthera@${v} mcp`;
-    for (const f of [join(PLUGIN, "README.md"), join(PLUGIN, "skills/penthera/SKILL.md")]) expect(readFileSync(f, "utf-8"), f).toContain(add);
+  // The refusal stayed on 2.6.0 (25 Dec 2026) as "Runs an npx or uvx package", so the
+  // plugin holds no command that registers a server either: it links to the docs.
+  it("holds no command that adds an MCP server, and links to the docs that do", () => {
+    for (const f of [join(PLUGIN, "README.md"), join(PLUGIN, "skills/penthera/SKILL.md")]) {
+      const text = readFileSync(f, "utf-8");
+      expect(text, f).not.toMatch(/\bmcp\s+add\b/);
+      expect(text, f).toContain("docs/commands/mcp.md");
+    }
+    expect(readFileSync("docs/commands/mcp.md", "utf-8")).toContain(`claude mcp add penthera -- npx -y penthera@${pkg.version} mcp`);
   });
 
   it("is the folder the marketplace entry installs", () => {
