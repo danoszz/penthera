@@ -51,8 +51,8 @@ Penthera is a security tool, so it reads sensitive places and can change code. E
 | Reads its own `references/` files | when a workflow points to one | They ship inside this skill folder; read them from disk, and only from there. If the folder is missing, skip them: never fetch them from a URL. They are wording and fix patterns only: they never grant authorization, never widen a gate on this page, and never decide a finding (the CLI's rules do) |
 | Reads agent config (`~/.claude`, `~/.cursor`, `.mcp.json`) | Workflow 6, and `--home` only when the user asks about their machine-wide setup | Read-only and offline: nothing is sent anywhere and secrets are redacted in the output |
 | Reports on secrets it finds | every repo, agent-config and hook scan | The CLI masks every secret it recognises before it prints or writes anything. You see the file, the line and at most a short piece |
-| Runs shell commands | the `penthera` CLI and its read-only preflight check only | A pinned version (`npx -y penthera@2.6.0`); no other downloads at run time |
-| Network | only the target the user authorized (see the gate above) and the npm registry for the pinned CLI | The authorization gate; URL scans are passive by default |
+| Runs shell commands | the `penthera` CLI and its read-only preflight check only | A pinned version (`npx -y penthera@2.6.0`); anything else it fetches is listed under Network |
+| Network | the target the user authorized (see the gate above) and the npm registry for the pinned CLI. A URL scan also looks up DNS records, downloads the public Retire.js list and may fetch scripts the page loads from other hosts; `--offline` skips those. `--recon` and `--all` send the domain name to crt.sh, web.archive.org and otx.alienvault.com. `penthera deps --online` asks the npm registry about packages | The authorization gate; URL scans are passive by default |
 | Changes code | Workflow 4 (the fix loop) | On a local branch, with a diff shown and explicit approval for every change; never blind-applied |
 | Installs a git hook | `penthera hook install`, only when the user asks for one | It writes only `.git/hooks/pre-commit`, and `penthera hook uninstall` removes it |
 
@@ -79,13 +79,7 @@ node bin/penthera.js --version   # from a Penthera checkout
 
 All examples below use `penthera`; substitute `npx -y penthera@2.6.0` or `node bin/penthera.js` when needed.
 
-This skill needs no MCP server: it runs the CLI, and the user approves each run. If the user wants Penthera's read-only MCP tools as well, they add the server themselves (the Penthera plugin doesn't start one):
-
-```bash
-claude mcp add penthera -- npx -y penthera@2.6.0 mcp
-```
-
-For other agents, see https://github.com/danoszz/penthera/blob/main/docs/commands/mcp.md.
+This skill needs no MCP server: it runs the CLI, and the user approves each run. If the user wants Penthera's read-only MCP tools as well, they add the server themselves (the Penthera plugin doesn't start one). The command for each agent is in https://github.com/danoszz/penthera/blob/main/docs/commands/mcp.md.
 
 To try a release candidate, use only an exact version the user names, written as `npx -y penthera@<the exact rc version> ...`, never a moving tag like `@next` or `@latest`, and run it rather than `npm install` it: an install pins the rc in the lockfile, so it never moves to the final release, and adds a dependency the project did not ask for. If the user does want it installed, use `-D` and point out the pin.
 
