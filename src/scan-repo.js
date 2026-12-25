@@ -436,7 +436,7 @@ export async function scanRepo(repoPath, opts = {}) {
     result.findings.push({
       severity: "info",
       title: "No API routes found",
-      description: `No route.js/ts files found under ${apiRoot}`,
+      description: `No route.js/ts files found under ${apiRoot}. Routes in Python are not listed; the code rules do read Python files.`,
       category: "config",
       source: "repo-scan",
     });
