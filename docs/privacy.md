@@ -15,7 +15,7 @@ The site also counts a few named events with Web Analytics, to see how many chec
 - **Scan traffic goes to the target you name.** Auth tokens passed with `--auth-bearer`, `--auth-cookie`, or `PENTHERA_*` env vars are sent only to that target.
 - **A URL scan sends more than page visits.** The quick and standard profiles try about 180 common paths and send one GraphQL schema query. Standard also sends one invalid login to `/api/login`. Neither sends attack payloads.
 - **Every request identifies itself** as `penthera/<version> (+https://github.com/danoszz/penthera)`, so a target's operator can tell where the traffic comes from. Override it with `--user-agent`.
-- **Reports stay local.** Penthera writes them to `reports/` (gitignored) on your machine.
+- **Reports stay local.** A scan from the command line writes a report only when you ask for one, for example with `-o report.json`. The setup wizard and the dashboard save theirs in `reports/` in your project.
 - **Every scan lists the third-party hosts it contacted** besides the target, in the terminal summary and in the report's "Network egress" section.
 
 Without `--offline`, a scan may contact these third parties:
@@ -26,7 +26,7 @@ Without `--offline`, a scan may contact these third parties:
 | `crt.sh`, `web.archive.org`, `otx.alienvault.com` | `--recon` only | The target domain. |
 | CDN hosts serving your page's `<script src>` | Retire.js check, when a script's version can only be read from its contents | That someone fetched that public script. |
 
-Other commands stay local unless you opt in. `penthera deps` makes no network requests by default. With `--online` it sends GET requests for public package metadata to the npm registry (`registry.npmjs.org`, or your `npm_config_registry`), and nothing about your project. `--fix-model` talks only to a local Ollama on `127.0.0.1:11434`. If you name an Ollama cloud model there, Ollama forwards that code to ollama.com, and `--fix-model` doesn't ask first, as `--ai` does. Name a model that runs on your computer.
+Other commands stay local unless you opt in. `penthera deps` makes no network requests by default. With `--online` it sends GET requests for public package metadata to the npm registry (`registry.npmjs.org`, or your `npm_config_registry`), and nothing about your project. `penthera install` lets npm talk to your configured registry. `--suppliers` contacts the domains you list. `--giants-online` runs other scanners that contact their own services. `--fix-model` talks only to a local Ollama on `127.0.0.1:11434`. If you name an Ollama cloud model there, Ollama forwards that code to ollama.com, and `--fix-model` doesn't ask first, as `--ai` does. Name a model that runs on your computer.
 
 `penthera mcp` talks to your agent over stdin and stdout and opens no port. Of its tools, only `scan_url` uses the network, and it stays on the target and the hosts you listed with `--allow-host`. A redirect may also move between the apex and `www.`, or to a subdomain of the target, never to a sibling or a parent host. It never contacts the hosts above, and it uses the vendored Retire.js snapshot. Without `--offline` it makes the same DNS lookups as a URL scan. See [docs/commands/mcp.md](commands/mcp.md).
 

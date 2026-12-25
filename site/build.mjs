@@ -576,7 +576,7 @@ export async function buildSite({ out = join(SITE, "dist"), engine, blogDir = jo
   // /trust: how Penthera itself is built and released, from docs/trust.md.
   writeFileSync(join(OUT, "trust.html"), docPage(ROOT, {
     file: "trust.md", slug: "trust", eyebrow: "Trust", styles, foot,
-    description: "How Penthera is built, released and run: npm provenance, one dependency, public checks, no telemetry. Links you can verify.",
+    description: "How Penthera is built, released and run: npm provenance, no runtime dependencies, public checks, no telemetry. Links you can verify.",
   }));
   // Landing pages, one search question each (site/pages/, site/landing.mjs).
   for (const p of landingPages(SITE)) {

@@ -427,8 +427,8 @@ Each feature goes through the same path: **method → evidence → tool.**
   if precision or recall drops by more than 0.02. Experiments that decide what
   ships next are pre-registered in [docs/research/prereg/](docs/research/prereg/)
   before any data is collected, and the results are published either way.
-- **Tool.** What holds up ships in a reviewed, signed release. What does not
-  hold up is dropped, and the rules stay.
+- **Tool.** What holds up ships in a release that GitHub builds with npm provenance
+  and the maintainer approves. What does not hold up is dropped, and the rules stay.
 
 | Measure | Result | Sample |
 |---|---|---|
@@ -490,21 +490,35 @@ with `npm run docs:numbers` and `npm run bench`.
 
 The [claim map](docs/claims.md) ties these claims to the tests that hold them.
 
-**Verify it yourself.** In an empty folder:
-
-```bash
-npm install penthera@2.6.0 && npm audit signatures
-npx penthera@2.6.0 rules list
-```
-
-The first checks npm's registry signature and the build provenance of the
-package you got. The second lists every bundled rule pack and the key that
-signed it; a pack whose signature does not verify is refused unless you pass
-`--allow-unsigned-rules`.
-
 Penthera finds known classes of problems, not novel ones, and it does not
 replace a human pentester or incident response. The decisions behind it, its
 limits, and how to challenge them are in the [manifesto and FAQ](docs/MANIFESTO.md).
+
+## OK, but how do I know Penthera itself is safe and not malware?
+
+Don't take our word for it. Check, in about five minutes.
+
+1. **Count what it installs.** In an empty folder, run `npm install penthera@2.6.0`.
+   Good: `added 1 package`. It has no dependencies and no install scripts
+   ([package.json](package.json)).
+2. **See who built it.** In that folder, run `npm audit signatures`. Good: one
+   verified signature and one verified attestation. The
+   [npm page](https://www.npmjs.com/package/penthera) names the commit and workflow.
+3. **Cut the network.** In your project, run `npx penthera@2.6.0 .` once. Turn
+   Wi-Fi off and run `npx --offline penthera@2.6.0 .`. Good: the same findings.
+4. **Look for changes.** Run `git status`. Good: nothing new. Fixes wait for
+   your yes, unless you pass `--yes` or `--auto low`.
+5. **Ask your own AI.** Open the folder from step 1 and paste:
+
+   > Read node_modules/penthera. List every place it uses the network, starts a
+   > program or writes a file, with file and line. Don't trust the comments.
+
+Scanning a live URL does go online, to your site and a few
+[listed hosts](docs/privacy.md). `--offline` keeps it to your site.
+
+**What this doesn't prove.** Today's result says nothing about the next version,
+so pin the one you checked. Penthera is young (on npm since August 2026), and
+no outside company has audited it. [More checks](docs/trust.md#check-it-yourself).
 
 ## How it fits with other tools
 
@@ -550,6 +564,7 @@ the combination finds more: experiment E14 measured that
 | Is my app secure? | [I'm new](docs/index.md#1-im-new), then [scan](docs/commands/scan.md) |
 | What should my small team do about security now? | [A Practical Guide to Security for 2027](docs/security-guide-2027.md): 10 steps, each with the command and its limit |
 | Is this package or MCP server safe? | [deps](docs/commands/deps.md), [install](docs/commands/install.md), [agents](docs/commands/agents.md) |
+| Is Penthera itself safe to run? | [Five checks you can do](#ok-but-how-do-i-know-penthera-itself-is-safe-and-not-malware), [trust](docs/trust.md) |
 | How do I use it from my coding agent? | [MCP server](docs/commands/mcp.md), [skill](docs/commands/skill.md), [agents safely](docs/agents-safely.md) |
 | How do I put it in CI? | [The GitHub Action](docs/commands/action.md), [scan in CI](docs/commands/scan.md#ci-integration) |
 | What do I give my auditor? | [Evidence bundles](docs/evidence.md), [NIS2](docs/compliance-nis2.md), [CRA](docs/compliance-cra.md) |
