@@ -32,6 +32,12 @@ describe("a bucket other people can open", () => {
     ["a sign-in in the condition", policy("for select using (bucket_id = 'docs' and auth.role() = 'authenticated')"), ["medium potential: `docs` is open: any signed-in user can list and read them"]],
     ["anyone deletes, in a public gallery too", policy("for delete using (bucket_id = 'photos')"), ["high likely: `photos` is open: anyone can replace or delete them"]],
     ["anyone adds files", policy("for insert to anon with check (bucket_id = 'photos')"), ["medium potential: `photos` is open: anyone can add files"]],
+    ["a dump's quoted names and types", policy(`for select to anon using (("bucket_id" = 'invoices'::"text"))`), [`high likely: \`invoices\` is open: ${READ}`]],
+    ["a dump's list", policy("for select using ((bucket_id = ANY (ARRAY['invoices'::text, 'avatars'::text])))"), [`high likely: \`invoices\` is open: ${READ}`]],
+    ["one bucket or another", policy("for select using ((bucket_id = 'invoices' or bucket_id = 'avatars') and auth.role() = 'authenticated')"), ["medium potential: `invoices` is open: any signed-in user can list and read them"]],
+    ["the bucket, or something that can't be read", policy("for select using (bucket_id = 'invoices' or is_member(auth.uid()))"), [`high likely: \`invoices\` is open: ${READ}`]],
+    ["signed-in users read and delete", policy("for all to authenticated using (bucket_id = 'invoices')"), ["medium likely: `invoices` is open: any signed-in user can list and read them, any signed-in user can replace or delete them, any signed-in user can add files"]],
+    ["private words behind the word public", bucket("public-documents", true), [`low potential: \`public-documents\` is open: ${LINK}`]],
     ["no bucket at all", policy("for all using (true)"), ["high likely: Every storage bucket is open: anyone can list and read them, anyone can replace or delete them, anyone can add files"]],
     ["an insert from a select", "insert into storage.buckets (id, name, public) select 'exports', 'exports', true where not exists (select 1 from storage.buckets where id = 'exports');", [`high likely: \`exports\` is open: ${LINK}`]],
   ])("%s", (_, sql, want) => expect(open(sql)).toEqual(want));
@@ -68,10 +74,21 @@ describe("a bucket that is fine", () => {
     ["a policy for the owner's folder", policy("for select using (bucket_id = 'docs' and (storage.foldername(name))[1] = auth.uid()::text)")],
     ["a policy for the owner", policy("for all to authenticated using (bucket_id = 'docs' and owner = auth.uid())")],
     ["a function in the condition", policy("for select using (bucket_id = 'docs' and is_member(auth.uid()))")],
+    ["an owner in every part", policy("for select using ((bucket_id = 'docs' or bucket_id = 'cvs') and owner = auth.uid())")],
+    ["a list that is turned around", policy("for select using (not (bucket_id = 'docs' or bucket_id = 'cvs'))")],
+    ["a case", policy("for select using (case when a or bucket_id = 'docs' or b then false end)")],
     ["a policy for the service role", policy("for all to service_role using (bucket_id = 'docs')")],
     ["a signed-in user adds files", policy("for insert to authenticated with check (bucket_id = 'photos')")],
     ["the same words on another table", 'create policy "p" on private.files for select using (bucket_id = \'docs\');'],
   ])("%s", (_, sql) => expect(open(sql)).toEqual([]));
+});
+
+it("keeps a policy finding the bucket check does not repeat, where the storage schema is open to the API", () => {
+  writeFileSync(join(dir, "supabase/config.toml"), '[api]\nschemas = ["public", "storage"]\n');
+  const titles = (sql) => scan(sql).findings.map((f) => `${f.severity} ${f.templateId}`);
+  expect(titles(policy("for update using (owner = auth.uid()) with check (true)"))).toHaveLength(1);
+  expect(titles(policy("for insert to authenticated with check (true)"))).toHaveLength(1);
+  expect(titles(policy("for all using (true)"))).toEqual(["high supabase-bucket-open"]);
 });
 
 it("reads a name word by word, and a private word wins", () => {

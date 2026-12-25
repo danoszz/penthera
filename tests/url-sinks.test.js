@@ -58,6 +58,20 @@ describe("an address the visitor chooses", () => {
   ])("reports %s", (_, want, src) => expect(read(src)).toEqual({ cut: [], seen: want }));
 });
 
+describe("the ways people write it", () => {
+  it.each([
+    ["an options object with a name", POST("const { url } = await req.json();\nconst config = { method: 'get', url };\nawait axios(config);")],
+    ["a field of each item", POST("const { items } = await req.json();\nawait Promise.all(items.map(({ url }) => fetch(url)));")],
+    ["a loop over fields", POST("const { items } = await req.json();\nfor (const { url } of items) await fetch(url);")],
+    ["a form as an object", POST("const form = await req.formData();\nconst data = Object.fromEntries(form);\nawait fetch(data.url);")],
+    ["a name filled in later", POST("let url;\n({ url } = await req.json());\nawait fetch(url);")],
+    ["a request nobody else reads", "export async function POST(_req) { const { url } = await _req.json(); await fetch(url); }"],
+    ["the part before the query", POST("const { url } = await req.json();\nawait fetch(url.split('?')[0]);")],
+    ["Nuxt", "export default defineEventHandler(async (event) => { const { url } = await readBody(event); return fetch(url); });"],
+    ["Nuxt's query", "export default defineEventHandler((event) => { const q = getQuery(event); return fetch(q.url); });"],
+  ])("reads %s", (_, src) => expect(read(src)).toEqual({ cut: [], seen: "ssrf none" }));
+});
+
 describe("an address the file sets", () => {
   it.each([
     ["a fixed host", POST("const { id } = await req.json(); await fetch(`https://api.x.com/v1/${id}`); await fetch('https://api.x.com/v1/' + id);")],
@@ -75,6 +89,7 @@ describe("an address the file sets", () => {
     ["a path on this site", EXPRESS("res.redirect('/user/' + req.params.id); res.redirect(`/user/${req.params.id}?a=1`);")],
     ["a choice between fixed pages", EXPRESS("res.redirect(req.query.next === '/a' ? '/a' : '/b');")],
     ["a value encoded into a query", EXPRESS("res.redirect(`/login?to=${encodeURIComponent(req.query.x)}`);")],
+    ["a location header the server sends along", POST("const b = await req.json(); await fetch('https://api.x.com', { headers: { location: b.city } });")],
     ["a client component", "'use client';\nexport default function P() { const u = searchParams.get('u'); fetch(u); }"],
   ])("says nothing about %s", (_, src) => expect(read(src)).toEqual({ cut: [], seen: "" }));
 });
@@ -86,21 +101,33 @@ describe("a check on the address", () => {
     ["a function it can't read", "ssrf some", POST("const { url } = await req.json();\nawait assertPublicUrl(url);\nawait fetch(url);")],
     ["a list it can't see", "ssrf some", POST("const { url } = await req.json();\nif (!ALLOWED.includes(new URL(url).hostname)) return bad();\nawait fetch(url);")],
     ["startsWith('/') alone, which //host passes", "open-redirect some", EXPRESS("const next = req.query.next;\nres.redirect(next.startsWith('/') ? next : '/');")],
-    ["a fixed list of hosts", "ssrf strong", HOSTS + POST("const { u } = await req.json();\nconst url = new URL(u);\nif (!HOSTS.has(url.hostname)) {\n  return bad();\n}\nawait fetch(url, { redirect: 'error' });")],
+    ["a fixed list of hosts", "ssrf some", HOSTS + POST("const { u } = await req.json();\nconst url = new URL(u);\nif (!HOSTS.has(url.hostname)) {\n  return bad();\n}\nawait fetch(url, { redirect: 'error' });")],
     ["the same list, and a fetch that follows redirects", "ssrf some", HOSTS + POST("const { u } = await req.json();\nconst url = new URL(u);\nif (!HOSTS.has(url.hostname)) return bad();\nawait fetch(url);")],
     ["one slash and not two, which /\\\\evil.com passes", "open-redirect some", EXPRESS("const next = String(req.query.next);\nconst ok = next.startsWith('/') && !next.startsWith('//');\nres.redirect(ok ? next : '/');")],
-    ["a result nobody reads", "open-redirect some", EXPRESS("const next = String(req.query.next);\nconst ok = next.startsWith('/') && !next.startsWith('//');\nres.redirect(next);")],
+    ["a result nobody reads", "open-redirect none", EXPRESS("const next = String(req.query.next);\nconst ok = next.startsWith('/') && !next.startsWith('//');\nres.redirect(next);")],
     ["a write after the check", "ssrf some", HOSTS + POST("const { u, v } = await req.json();\nlet url = new URL(u);\nif (!HOSTS.has(url.hostname)) return bad();\nurl = new URL(v);\nawait fetch(url);")],
     ["a check after the fetch", "ssrf none", POST("const { url } = await req.json();\nawait fetch(url);\nif (!isAllowed(url)) return bad();")],
     ["a check of the body, not the address", "ssrf none", POST("const body = await req.json();\nif (!validate(body)) return bad();\nawait fetch(body.url);")],
     ["a check in another handler", "ssrf none", `${POST("const { url } = await req.json();\nif (!isAllowed(url)) return bad();\nsave(url);")}\nexport async function PUT(req) {\nconst { url } = await req.json();\nawait fetch(url);\n}`],
+    ["a list by a name that says nothing", "ssrf some", `const REGIONS = ["eu", "us"];\n${POST("const { region } = await req.json();\nif (!REGIONS.includes(region)) return bad();\nawait fetch(`https://${region}.api.com/`);")}`],
+    ["a list from another file", "ssrf some", `import { REGIONS } from "./config.js";\n${POST("const { region } = await req.json();\nif (!REGIONS.includes(region)) return bad();\nawait fetch(`https://${region}.api.com/`);")}`],
+    ["a pattern for the whole text", "ssrf some", POST("const { h } = await req.json();\nif (!/^[a-z0-9-]+$/.test(h)) return bad();\nawait fetch(`https://${h}.api.com/`);")],
+    ["the same pattern under a name", "ssrf some", `const SLUG = /^[a-z0-9-]+$/;\n${POST("const { h } = await req.json();\nif (!SLUG.test(h)) return bad();\nawait fetch(`https://${h}.api.com/`);")}`],
+    ["a condition over many lines", "ssrf some", POST("const { url } = await req.json();\nif (\n  !url ||\n  !isAllowed(url)\n) return bad();\nawait fetch(url);")],
+    ["a check kept in a name", "ssrf some", POST("const { url } = await req.json();\nconst ok = isAllowed(url);\nif (!ok) return bad();\nawait fetch(url);")],
+    ["a pattern that any address passes", "ssrf none", POST("const { u } = await req.json();\nif (!/^https?:.+$/.test(u)) return bad();\nawait fetch(u);")],
+    ["a check whose answer is thrown away", "ssrf none", POST("const { url } = await req.json();\nisAllowed(url);\nawait fetch(url);")],
+    ["a rate limit", "ssrf none", POST("const { url } = await req.json();\nawait checkRateLimit(req.ip, url);\nawait fetch(url);")],
+    ["a session", "ssrf none", POST("const { url } = await req.json();\nif (!verifySession(req, url)) return bad();\nawait fetch(url);")],
+    ["a cache", "ssrf none", POST("const { url } = await req.json();\nif (hostCache.has(url)) return hostCache.get(url);\nawait fetch(url);")],
+    ["words in a log line", "ssrf none", POST("const { url } = await req.json();\nlog('is it safe (url)?');\nawait fetch(url);")],
     ["a path behind the site's own origin", "open-redirect strong", CALLBACK("const next = to.startsWith('/') ? to : '/';")],
     ["that path written again later", "open-redirect some", CALLBACK("let next = to.startsWith('/') ? to : '/';\nnext = searchParams.get('b');")],
     ["a path for a host, without its slash", "open-redirect none", CALLBACK("const next = to;")],
   ])("grades %s", (_, want, src) => expect(read(src).seen).toBe(want));
 });
 
-// Each of these once gave the note "well checked" (blind review, 25 Dec 2026).
+// Each of these once gave a fetch or a redirect the note "well checked" (blind review, 25 Dec 2026).
 describe("a check that does not hold is never a note", () => {
   const body = (check, more = "") => `const HOSTS = new Set(["a.com"]);\n${more}\n${POST(`const { u, v, strict } = await req.json();\nlet url = new URL(u);\n${check}\nreturn fetch(url, { redirect: "error" });`)}`;
   const GUARD = "if (!HOSTS.has(url.hostname)) return bad();";
@@ -132,7 +159,7 @@ describe("the finding", () => {
   afterEach(() => rmSync(dir, { recursive: true, force: true }));
   const scan = (src) => { writeFileSync(join(dir, "a.js"), src); return scanCodeSinks(dir); };
 
-  it("is high for a fetch and medium for a redirect, one level lower behind a check, a note behind a strong one", () => {
+  it("is high for a fetch and medium for a redirect, one level lower behind a check, a note behind your own origin", () => {
     const of = (src) => { const [f, ...more] = scan(src); expect(more).toEqual([]); return [f.severity, f.confidence, f.pattern, f.file, f.line]; };
     expect(of(EXPRESS("await fetch(req.query.u);"))).toEqual(["high", "likely", "ssrf", "a.js", 2]);
     expect(of(EXPRESS("const u = req.query.u;\nif (!isAllowed(u)) return;\nawait fetch(u);"))).toEqual(["medium", "potential", "ssrf", "a.js", 4]);
@@ -159,6 +186,7 @@ describe("a file written to slow it down", () => {
     ["one name bound many times", `${"let x=x.host;".repeat(N / 13)}fetch(x);`],
     ["an empty value over many lines", `let q=${"\n".repeat(N)}1;\nlet z=req.query.u;fetch(z);`],
     ["many hosts and many checks", `function f(req){\nconst u=req.query.u;\n${Array.from({ length: N / 80 }, (_, i) => `const h${i}=new URL(u).host;`).join("\n")}\n${"if(!safe(q))return;\n".repeat(N / 40)}fetch(u);}`],
+    ["many hosts, names and sinks", "const h=new URL(url).hostname;const url=req.query.u;fetch(url);".repeat(6000)],
     ["many sinks and checks", `let x=req.query.u;\n${"if(!ok(x))return;\nfetch(x);\n".repeat(N / 28)}`],
   ])("reads %s in time, and still says what it found or that it stopped", (_, text) => {
     const t = performance.now();

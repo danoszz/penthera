@@ -218,11 +218,11 @@ const CODE_PATTERNS = {
   },
   ssrf: {
     why: "A visitor can make your server fetch an address of their choice, such as an internal service or your cloud's metadata address.",
-    act: "Compare the hostname with a fixed list before the fetch, and set redirect: \"error\".",
+    act: "Compare the hostname with a fixed list, fetch an address built from the checked parts, and follow no redirects.",
   },
   "open-redirect": {
     why: "A link that starts at your site can send your user on to a fake login page.",
-    act: "Accept only a path on your own site, starting with one \"/\", or a page from a fixed list.",
+    act: "Look the page up in a fixed list, or put your own origin and a \"/\" in front of the path. Checking for a leading \"/\" is not enough.",
   },
   deserialization: {
     why: "If a visitor's data reaches this loader, it can build objects that run code on your server.",
