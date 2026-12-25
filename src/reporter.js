@@ -7,6 +7,7 @@ import { writeFileSync, readFileSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { resolveWstgTags } from "../lib/owasp-wstg.js";
 import { referencesFor } from "../lib/references.js";
+import { cweFor, cweTag } from "../lib/cwe.js";
 import { formatDepsTerminal, uncheckedDeps } from "../lib/deps/report.js";
 import { describeCoverage } from "../lib/coverage.js";
 import { nothingClaim, notRead, siteUnread, SITE_NOT_READ, gapsText } from "./report/unread.js";
@@ -680,6 +681,9 @@ export function formatSarif(raw) {
   const result = scrubDeep(raw);
   const rules = new Map();
   const results = [];
+  // CWE ids seen per rule. A rule that covers one weakness is tagged with it; one that
+  // covers several (`code-pattern`) is not, and each result says which it is.
+  const ruleCwes = new Map();
 
   // GitHub code scanning requires a location on every result. Findings about
   // the target as a whole (no SPF record, no API routes found) point at the
@@ -690,6 +694,9 @@ export function formatSarif(raw) {
     const ruleId = f.templateId || f.category || "unknown";
 
     const refs = referencesFor(f);
+    const cwes = cweFor(f);
+    if (!ruleCwes.has(ruleId)) ruleCwes.set(ruleId, new Set());
+    ruleCwes.get(ruleId).add(cwes.join(" "));
 
     if (!rules.has(ruleId)) {
       rules.set(ruleId, {
@@ -749,11 +756,17 @@ export function formatSarif(raw) {
         url: f.url,
         httpStatus: f.status,
         wstg: f.wstg || resolveWstgTags(f),
+        ...(cwes.length ? { cwe: cwes, tags: cwes.map(cweTag) } : {}),
         ...(f.foundBy?.length > 1 ? { foundBy: f.foundBy } : {}),
         ...(f.sources?.length ? { sources: f.sources } : {}),
         ...(f.alsoReportedBy?.length ? { alsoReportedBy: f.alsoReportedBy } : {}),
       },
     });
+  }
+
+  for (const [ruleId, seen] of ruleCwes) {
+    const [only] = seen;
+    if (seen.size === 1 && only) rules.get(ruleId).properties.tags.push(...only.split(" ").map(cweTag));
   }
 
   // Model-proposed findings (AI mode) get their own run, as notes, so code
