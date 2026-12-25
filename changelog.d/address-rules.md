@@ -6,6 +6,10 @@ section: Added
   so `https://api.example.com/${id}` is fine. A check on the address lowers the
   finding, and only two forms that can be read whole turn it into a note. Your next
   scan can show new findings and exit 1.
+- **The same two rules in Python, and one for file paths.** Flask, FastAPI and Django:
+  an address (`ssrf`, `open-redirect`) or a file (`path-traversal`) that a visitor
+  chooses, such as `send_file(request.args["name"])` or an upload saved under its own
+  file name.
 - **`penthera verify` checks more classes.** An AI finding about SQL injection, path
   traversal, server-side request forgery, open redirects or unsafe deserialization is
   now compared with the rule for it. A note about a checked value confirms nothing.

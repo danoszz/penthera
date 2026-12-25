@@ -1,0 +1,125 @@
+/** Who chooses the host or the file, in Python (lib/whitebox/py-addresses.js). */
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { findPySinks } from "../lib/whitebox/py-sinks.js";
+import { scanCodeSinks } from "../lib/whitebox/code-sinks.js";
+
+const read = (src) => {
+  const cut = [];
+  const hits = findPySinks(src, { onIncomplete: (x) => cut.push(x) }).filter((h) => h.checked);
+  return { cut, seen: [...new Set(hits.map((h) => `${h.pattern} ${h.checked}`))].join(", ") };
+};
+const IMPORTS = "import os\nimport requests, httpx\nfrom pathlib import Path\nfrom urllib.parse import urlparse, urljoin\nfrom flask import Flask, request, redirect, send_file, url_for\nfrom fastapi import FastAPI, UploadFile, Depends\nfrom fastapi.responses import FileResponse, RedirectResponse\napp = FastAPI()\n";
+const lines = (body) => body.split("\n").map((l) => `    ${l}`).join("\n");
+const FLASK = (body, path = "/x") => `${IMPORTS}\n@app.route("${path}")\ndef view():\n${lines(body)}\n`;
+const FAST = (params, body, path = "/x") => `${IMPORTS}\n@app.post("${path}")\nasync def view(${params}):\n${lines(body)}\n`;
+
+describe("a visitor chooses the host or the file", () => {
+  it.each([
+    ["a Flask query", "ssrf none", FLASK("url = request.args.get('url', '')\nreturn requests.get(url, timeout=5).text")],
+    ["a JSON body", "ssrf none", FLASK("data = request.get_json(silent=True) or request.form\nreturn requests.post(data['hook']).text")],
+    ["a FastAPI model", "ssrf none", FAST("body: Hook", "async with httpx.AsyncClient() as client:\n    r = await client.get(str(body.url))")],
+    ["a FastAPI query", "ssrf none", FAST("url: str, db: Session = Depends(get_db)", "return httpx.get(url)")],
+    ["await request.json()", "ssrf none", FAST("request: Request", "data = await request.json()\nreturn httpx.get(data['url'])")],
+    ["request() with the address second", "ssrf none", FLASK("return requests.request('GET', request.args['u']).text")],
+    ["urllib with a Request object", "ssrf none", `import urllib.request\n${FLASK("r = urllib.request.Request(request.args['u'])\nreturn urllib.request.urlopen(r).read()")}`],
+    ["a session", "ssrf none", FLASK("s = requests.Session()\nreturn s.get(request.args.get('u')).text")],
+    ["only the host", "ssrf none", FLASK("host = request.args['host']\nreturn requests.get(f'https://{host}/status').text")],
+    ["a host in a % text", "ssrf none", FLASK("return requests.get('https://%s/x' % request.args['h']).text")],
+    ["a host in format()", "ssrf none", FLASK("return requests.get('https://{}/x'.format(request.args['h'])).text")],
+    ["a source inside an f-string", "ssrf none", FLASK("return requests.get(f\"http://{request.args.get('h')}/x\").text")],
+    ["urljoin, where a full address wins", "ssrf none", FLASK("return requests.get(urljoin('https://api.x.com/', request.args['p'])).text")],
+    ["a helper in the same file", "ssrf none", `${IMPORTS}\ndef load(u, t=5):\n    return requests.get(u, timeout=t)\n\n@app.route("/x")\ndef view():\n    return load(request.args['u']).text\n`],
+    ["a wrapper that checks nothing", "open-redirect none", `${IMPORTS}\ndef target(u):\n    return u or "/"\n\n@app.route("/x")\ndef view():\n    return redirect(target(request.args.get("next")))\n`],
+    ["a redirect with a fallback", "open-redirect none", FLASK("return redirect(request.args.get('next') or url_for('index'))")],
+    ["a FastAPI redirect", "open-redirect none", FAST("next: str = '/'", "return RedirectResponse(next, status_code=303)")],
+    ["a Django redirect", "open-redirect none", "from django.shortcuts import redirect\ndef done(request):\n    return redirect(request.GET.get('next', '/'))\n"],
+    ["a joined path", "path-traversal none", FLASK("path = os.path.join(app.config['DIR'], request.args.get('name', 'a.pdf'))\nif not os.path.isfile(path):\n    abort(404)\nreturn send_file(path)")],
+    ["a path with :path in the route", "path-traversal none", FAST("file_path: str", "return FileResponse(os.path.join(DIR, file_path))", "/f/{file_path:path}")],
+    ["a Path with a slash", "path-traversal none", FAST("name: str", "return (BASE / name).read_text()\n").replace("(BASE / name).read_text()", "open(BASE / name).read()")],
+    ["a Path read by its method", "path-traversal none", FAST("name: str", "p = Path('/data') / name\nreturn p.read_text()")],
+    ["an upload under its own name", "path-traversal none", FAST("file: UploadFile", "with open(f'uploads/{file.filename}', 'wb') as f:\n    f.write(await file.read())")],
+    ["a Flask upload under its own name", "path-traversal none", FLASK("f = request.files['file']\nf.save(os.path.join('uploads', f.filename))")],
+  ])("%s", (_, want, src) => expect(read(src)).toEqual({ cut: [], seen: want }));
+});
+
+describe("the file chooses", () => {
+  it.each([
+    ["a fixed host", FAST("item: str", "return httpx.get(f'https://api.x.com/v1/{item}')")],
+    ["a base address in a constant", `BASE = "https://api.x.com/v1/"\n${FAST("item: str", "httpx.get(BASE + item)\nreturn httpx.get(f'{BASE}{item}')")}`],
+    ["a base address from the settings", FAST("item: str", "return httpx.get(f'{settings.API}/v1/{item}')")],
+    ["request data in the query and the body only", FLASK("return requests.post('https://api.x.com', params=request.args, json=request.get_json()).text")],
+    ["a query added to an address", FLASK("url = 'https://api.x.com/s?a=1'\nurl += '&q=' + request.args['q']\nreturn requests.get(url).text")],
+    ["a number", FAST("item: int", "return httpx.get(f'https://{item}.x.com/')")],
+    ["a page looked up in a list", FAST("next: str = 'home'", "return RedirectResponse(settings.FRONTEND + PAGES.get(next, '/app'))")],
+    ["url_for", FLASK("return redirect(url_for('order', id=request.args['id']))")],
+    ["a path on this site", FLASK("return redirect('/user/' + request.args['id'])")],
+    ["send_from_directory", FLASK("return send_from_directory('files', request.args['name'])")],
+    ["secure_filename", FLASK("f = request.files['file']\nf.save(os.path.join('uploads', secure_filename(f.filename)))")],
+    ["only the last part of a path", FLASK("return send_file(os.path.join('files', os.path.basename(request.args['n'])))")],
+    ["one piece of the route's path", FAST("name: str", "return FileResponse(os.path.join(DIR, name))", "/f/{name}")],
+    ["a name made here", FAST("file: UploadFile", "path = f'uploads/{uuid4().hex}.png'\nopen(path, 'wb').write(await file.read())")],
+    ["an object from the database", FAST("item: str, db: Session = Depends(get_db)", "row = db.get(Hook, item)\nreturn httpx.get(row.url)")],
+    ["a checkout session's own address", FLASK("s = stripe.checkout.Session.create(price=request.form['price'])\nreturn redirect(s.url)")],
+    ["the same name in another function", `${FLASK("url = request.args['url']\nsave_later(url)")}\ndef job():\n    url = 'https://x.com/a'\n    return requests.get(url)\n`],
+    ["a script with no request", "import sys, requests\nrequests.get(sys.argv[1])\nopen(sys.argv[2])\n"],
+    ["words in a string or a comment", FLASK("# requests.get(request.args['u'])\nreturn \"requests.get(request.args['u'])\"")],
+  ])("%s", (_, src) => expect(read(src)).toEqual({ cut: [], seen: "" }));
+});
+
+describe("a check", () => {
+  const HOSTS = 'HOSTS = {"a.com", "b.com"}\n';
+  const guarded = (cond, more = "", end = "return requests.get(url, allow_redirects=False).text") => HOSTS + FLASK(`url = request.args['url']\nu = urlparse(url)\n${more}if ${cond}:\n    raise ValueError('no')\n${end}`);
+  it.each([
+    ["a function it can't read", "open-redirect some", FLASK("to = request.args.get('next', '/')\nreturn redirect(to if is_safe_url(to) else '/')")],
+    ["Django's own", "open-redirect some", "from django.shortcuts import redirect\ndef done(request):\n    to = request.GET.get('next')\n    if not url_has_allowed_host_and_scheme(to, allowed_hosts=None):\n        to = '/'\n    return redirect(to)\n"],
+    ["is_relative_to", "path-traversal some", FLASK("p = (BASE / request.args['n']).resolve()\nif not p.is_relative_to(BASE):\n    abort(404)\nreturn send_file(p)")],
+    ["a test for http only", "ssrf none", FLASK("url = request.args['u']\nif not url.startswith(('http://', 'https://')):\n    abort(400)\nreturn requests.get(url).text")],
+    ["a check after the fetch", "ssrf none", FLASK("url = request.args['u']\nr = requests.get(url)\nif not is_allowed(url):\n    abort(400)\nreturn r.text")],
+    ["a fixed list, and no redirects", "ssrf strong", guarded("u.scheme != 'https' or u.hostname not in HOSTS")],
+    ["the same with httpx", "ssrf strong", guarded("u.hostname not in HOSTS", "", "with httpx.Client(timeout=5) as client:\n    return client.get(url).text")],
+    ["the list, and redirects followed", "ssrf some", guarded("u.hostname not in HOSTS", "", "return requests.get(url).text")],
+    ["httpx told to follow them", "ssrf some", guarded("u.hostname not in HOSTS", "", "with httpx.Client(follow_redirects=True) as client:\n    return client.get(url).text")],
+    ["a check the visitor can turn off", "ssrf some", guarded("request.args.get('strict') and u.hostname not in HOSTS")],
+    ["another address after the check", "ssrf some", guarded("u.hostname not in HOSTS", "", "url = request.args['b']\nreturn requests.get(url, allow_redirects=False).text")],
+    ["a list that grows", "ssrf some", `${guarded("u.hostname not in HOSTS")}\ndef more(h):\n    HOSTS.add(h)\n`],
+    ["a check that only logs", "ssrf some", guarded("u.hostname not in HOSTS").replace("raise ValueError('no')", "print('no')")],
+    ["a check inside another if", "ssrf some", HOSTS + FLASK("url = request.args['url']\nu = urlparse(url)\nif request.args.get('m'):\n    if u.hostname not in HOSTS:\n        raise ValueError('no')\nreturn requests.get(url, allow_redirects=False).text")],
+  ])("%s", (_, want, src) => expect(read(src).seen).toBe(want));
+});
+
+describe("the finding", () => {
+  let dir;
+  beforeEach(() => { dir = mkdtempSync(join(tmpdir(), "penthera-py-url-")); });
+  afterEach(() => rmSync(dir, { recursive: true, force: true }));
+  it("says what happens, in Python's words", () => {
+    writeFileSync(join(dir, "app.py"), FLASK("return send_file(request.args['name'])"));
+    const [f, ...more] = scanCodeSinks(dir);
+    expect(more).toEqual([]);
+    expect([f.severity, f.confidence, f.pattern, f.file, f.line]).toEqual(["high", "likely", "path-traversal", "app.py", 12]);
+    expect(f.remediation).toContain("send_from_directory");
+  });
+});
+
+describe("a file written to slow it down", () => {
+  const N = 60_000;
+  const sink = `\n${FLASK("return requests.get(request.args['u']).text")}`;
+  it.each([
+    ["nested calls", `x = ${"str(".repeat(N / 4)}a${")".repeat(N / 4)}\nrequests.get(x)\n`],
+    ["joined text", `x = ${"a + ".repeat(N / 4)}b\nrequests.get(x)\n`],
+    ["a chain of names", `${Array.from({ length: N / 12 }, (_, i) => `a${i + 1} = a${i}`).join("\n")}\nrequests.get(a${N / 12})\n`],
+    ["one name bound many times", `${"x = x.host\n".repeat(N / 11)}requests.get(x)\n`],
+    ["many functions that call each other", `${Array.from({ length: N / 40 }, (_, i) => `def f${i}(u):\n    return f${i + 1}(u)`).join("\n")}\nrequests.get(f0(a))\n`],
+    ["many sinks in one function", FLASK(`u = request.args['u']\n${"requests.get(u)\n".repeat(N / 17)}return 1`)],
+    ["deep functions", `${Array.from({ length: 300 }, (_, i) => `${" ".repeat(i)}def f${i}(a):`).join("\n")}\n${" ".repeat(300)}requests.get(a)\n`],
+    ["many fields in one text", `requests.get(f"${"{a}".repeat(N / 3)}")\n`],
+    ["many clients", `${"s = requests.Session()\ns.get(x)\n".repeat(N / 32)}`],
+  ])("reads %s in time, and still says what it found or that it stopped", (_, text) => {
+    const t = performance.now();
+    const { cut, seen } = read(text + sink);
+    expect(performance.now() - t).toBeLessThan(5000);
+    expect(seen.includes("ssrf") || cut.length > 0).toBe(true);
+  });
+});

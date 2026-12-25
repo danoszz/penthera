@@ -530,7 +530,7 @@ values and numbers narrow: a character class inside quotes and escape helpers su
 `escapeLiteral` do not, since quoting rules differ by driver. Not followed: query builders' own `where(` text, `db?.query(`,
 inline `require("fs").readFile(`.
 
-Two rules ask who chooses the host of an address, in JavaScript and TypeScript. `ssrf in
+Two rules ask who chooses the host of an address. In JavaScript and TypeScript, `ssrf in
 <file>` (high): the server fetches an address from the request, with `fetch`, axios, got, ky,
 needle, superagent, undici, `http.get`, `https.request`, a client made with `axios.create(` or a
 headless browser's `page.goto`. `open-redirect in <file>` (medium): `redirect(`, `res.redirect(`,
@@ -553,7 +553,7 @@ schema such as zod's `url()` is no check. Not followed: an address through a fun
 file or a method of an object or a class, one read back from a database, a path the visitor sends
 (`req.url`, a Next.js route's `params`), a library's own return value (so a checkout
 session's `url` is not reported), cookies and headers, redirects in browser code
-(`window.location`), and Python.
+(`window.location`).
 
 Python files (`.py`) are read by the same check, outside `venv`, `.venv`, `site-packages`,
 `__pycache__`, `.tox` and test files (`test_*.py`, `*_test.py`, `conftest.py`). Request data is
@@ -562,13 +562,20 @@ Django's `GET`, `POST`, `COOKIES`, `META`, `FILES` and `body`, Starlette's `quer
 `await request.body()`, the parameters of route functions (`@app.route`, `@app.post`,
 `@router.get`; not `Depends(…)` or the framework's own objects), and the arguments after
 `request` in a Django view. It is followed through assignments, `for` loops, `append`, and one
-step into a function in the same file. Four findings come from it: `eval in <file>` (`eval`,
+step into a function in the same file. Seven findings come from it: `eval in <file>` (`eval`,
 `exec` or `compile` of a value that isn't a literal; `likely` with request data, `potential`
 without), `command-injection in <file>` (request data in `os.system`, `os.popen` or
 `subprocess` with `shell=True` or `["sh", "-c", …]`), `sql-injection in <file>` (request data
 in the SQL text of `.execute(`, `.raw(`, `.extra(`, `text(` or `RawSQL(`; values passed as
 parameters are fine), and `deserialization in <file>` (`pickle`, `dill`, `marshal`,
-`jsonpickle`, or `yaml.load` without a safe `Loader`, on a value that isn't a literal). The
+`jsonpickle`, or `yaml.load` without a safe `Loader`, on a value that isn't a literal). The other
+three ask who chooses the host or the file, one function at a time: `ssrf in <file>` (requests,
+httpx, urllib, aiohttp), `open-redirect in <file>` (Flask's and Django's `redirect(`, FastAPI's
+`RedirectResponse(`) and `path-traversal in <file>` (`open(`, `send_file(`, `FileResponse(`, `Path`
+methods, and an upload saved under its own `filename`). A check lowers them as in the table above.
+The one form that gives a note: `if urlparse(url).hostname not in HOSTS` through a name, then
+`raise`, `return` or `abort(`, before a fetch that follows no redirects. `send_from_directory`,
+`secure_filename` and a route parameter without `:path` are fine. For the four other findings, the
 same narrowing applies, in Python form: `int(x)` or `float(x)`, `"a" if c else "b"`,
 `if x not in ("ls", "cat"): return`, and `if not re.fullmatch("^(asc|desc)$", x): return`;
 `re.match` and `re.search` don't count, `x not in ("one string")` is a substring test and
