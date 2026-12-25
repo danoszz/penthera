@@ -79,13 +79,7 @@ node bin/penthera.js --version   # from a Penthera checkout
 
 All examples below use `penthera`; substitute `npx -y penthera@2.6.0` or `node bin/penthera.js` when needed.
 
-This skill needs no MCP server: it runs the CLI, and the user approves each run. If the user wants Penthera's read-only MCP tools as well, they add the server themselves (the Penthera plugin doesn't start one):
-
-```bash
-claude mcp add penthera -- npx -y penthera@2.6.0 mcp
-```
-
-For other agents, see https://github.com/danoszz/penthera/blob/main/docs/commands/mcp.md.
+This skill needs no MCP server: it runs the CLI, and the user approves each run. If the user wants Penthera's read-only MCP tools as well, they add the server themselves (the Penthera plugin doesn't start one). The command for each agent is in https://github.com/danoszz/penthera/blob/main/docs/commands/mcp.md.
 
 To try a release candidate, use only an exact version the user names, written as `npx -y penthera@<the exact rc version> ...`, never a moving tag like `@next` or `@latest`, and run it rather than `npm install` it: an install pins the rc in the lockfile, so it never moves to the final release, and adds a dependency the project did not ask for. If the user does want it installed, use `-D` and point out the pin.
 

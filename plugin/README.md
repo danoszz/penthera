@@ -9,15 +9,9 @@ Penthera skill (`skills/penthera`), which tells Claude how to scan your own
 app, live URL, dependencies and agent setup with the Penthera CLI
 (`npx -y penthera@2.6.0`), explain the findings and fix them with your approval.
 
-The plugin starts no MCP server. To use Penthera's read-only MCP tools as well,
-add the server yourself:
-
-```bash
-claude mcp add penthera -- npx -y penthera@2.6.0 mcp
-```
-
-The tools scan inside your project, never apply fixes and run no shell. Other
-agents: see [the MCP docs](https://github.com/danoszz/penthera/blob/main/docs/commands/mcp.md).
+The plugin starts no MCP server, and has no hooks and no scripts. Penthera also has
+read-only MCP tools, which you add yourself:
+[the MCP docs](https://github.com/danoszz/penthera/blob/main/docs/commands/mcp.md).
 
 ## Install
 
