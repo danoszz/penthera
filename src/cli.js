@@ -906,7 +906,7 @@ export async function run() {
       history = emptyHistory();
     }
     const now = new Date().toISOString();
-    history = updateHistory(history, merged.findings, now);
+    history = updateHistory(history, merged.findings, now, merged);
     mkdirSync(dirname(histPath), { recursive: true });
     writeFileSync(histPath, JSON.stringify(history, null, 2) + "\n");
     merged.auditLoop = buildAuditLoop(history, now);
@@ -915,14 +915,14 @@ export async function run() {
   // Baseline comparison
   let baselineStats = null;
   if (opts.baseline) {
-    const comparison = compareWithBaseline(merged.findings, resolve(opts.baseline));
+    const comparison = compareWithBaseline(merged.findings, resolve(opts.baseline), { result: merged });
     baselineStats = comparison.stats;
     if (opts.quiet) {
       merged.findings = comparison.newFindings;
     } else if (!opts.json) {
       process.stderr.write(
         `\n  Baseline: ${comparison.stats.newCount} new, ` +
-        `${comparison.stats.resolvedCount} resolved, ${comparison.stats.unchangedCount} unchanged\n\n`,
+        `${comparison.stats.resolvedCount} resolved, ${comparison.stats.unchangedCount} unchanged${comparison.stats.notCheckedCount ? `, ${comparison.stats.notCheckedCount} not checked again` : ""}\n\n`,
       );
     }
   }

@@ -8,7 +8,7 @@
     "info": 2
   },
   "checks": 13,
-  "requests": 195,
+  "requests": 181,
   "thirdParty": 0,
   "finding": {
     "severity": "high",

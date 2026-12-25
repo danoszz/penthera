@@ -4,7 +4,7 @@
  * It owns four things so no module has to:
  *   - timeouts (one AbortController per request),
  *   - the User-Agent (`penthera/<version> (+repo url)`, overridable),
- *   - egress policy: which hosts a scan may talk to,
+ *   - egress policy: which hosts a scan may talk to, and which methods it may send,
  *   - the request rate: at most `rateLimit` requests per second per scan.
  *
  * A scan runs inside an egress context (see `runWithEgress`). The context
@@ -24,6 +24,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { readFileSync } from "node:fs";
 import { registrableDomain, redirectStaysOnTarget } from "./url.js";
+import { LEFT_OUT, actionParam, actionPath, plainRoute } from "./action-path.js";
 
 const DEFAULT_TIMEOUT = 8_000;
 const MAX_REDIRECTS = 10;
@@ -64,6 +65,7 @@ export class EgressBlockedError extends Error {
  * @param {boolean} [opts.scoped] - refuse every host except the target and allowHosts, online too
  * @param {string[]} [opts.allowHosts] - extra hosts to allow under offline or scoped
  * @param {number} [opts.rateLimit] - requests per second for the whole scan; 0 or unset for no limit
+ * @param {string[]} [opts.methods] - the only methods this scan may send (see `scanMethods`); unset for any
  */
 export function createEgressContext(opts = {}) {
   const target = opts.target ? new URL(opts.target) : null;
@@ -79,11 +81,60 @@ export function createEgressContext(opts = {}) {
     userAgent: opts.userAgent || DEFAULT_USER_AGENT,
     allowHosts: new Set((opts.allowHosts || []).map((h) => h.toLowerCase())),
     rateLimit: opts.rateLimit > 0 ? opts.rateLimit : 0,
+    methods: opts.methods ? new Set(opts.methods.map((m) => m.toUpperCase())) : null,
+    skippedActions: new Set(), // routes of the app a check left out because they name an action
+    leftOut: { routes: new Set(), params: new Set() }, // those, the guesses and the parameters, for the comparison
     nextSlot: 0,          // epoch ms of the next free request slot
     contacted: new Map(), // host -> request count
     blocked: new Map(),   // host -> refused request count
     errors: new Map(),    // `${probe}\0${message}` -> { probe, url, message, count }
   };
+}
+
+/** Methods that read and change nothing. */
+export const READ_METHODS = ["GET", "HEAD", "OPTIONS"];
+
+/**
+ * The methods one URL scan may send. A default scan only reads. Injection
+ * probes, fuzzing and the full login check add POST. Only --adaptive and
+ * templates the user brings may send the rest, DELETE included.
+ * @returns {string[]|undefined} undefined for no limit
+ */
+export function scanMethods(opts = {}) {
+  if (opts.adaptive || opts.nucleiPath || opts.templatePaths?.length) return undefined;
+  return opts.deep || opts.fuzz || opts.loginProbe === "full" ? [...READ_METHODS, "POST"] : READ_METHODS;
+}
+
+/** Does this scan only read? Then no POST, and no route or parameter that names an action. */
+export function readsOnly(ctx = currentEgress()) {
+  return Boolean(ctx?.methods && !ctx.methods.has("POST"));
+}
+
+/**
+ * Some apps act on a plain GET: a cron job, /users/{id}/delete. A scan that
+ * only reads leaves such a route alone, and says so when it comes from the app.
+ * @param {string} route a path or template, e.g. /users/{id}/delete
+ * @param {{ guess?: boolean }} [opts] guess: it comes from our own word list
+ */
+export function leaveOut(route, { guess = false } = {}) {
+  const ctx = currentEgress();
+  if (!readsOnly(ctx) || !actionPath(route)) return false;
+  if (!guess) ctx.skippedActions.add(route);
+  notVisited(route);
+  return true;
+}
+
+/** The same for a parameter: a scan that only reads never says ?action= or ?delete= to a route. */
+export function leaveOutParam(name) {
+  const ctx = currentEgress();
+  if (!readsOnly(ctx) || !actionParam(name)) return false;
+  ctx.leftOut.params.add(name);
+  return true;
+}
+
+/** Remember a route this run does not visit, so an older finding on it doesn't count as resolved. */
+export function notVisited(route) {
+  currentEgress()?.leftOut.routes.add(plainRoute(route));
 }
 
 /** Run `fn` with `ctx` as the active egress context (propagates across awaits). */
@@ -218,10 +269,12 @@ function describeError(err, timeoutMs) {
  * @param {string|URL} url
  * @param {object} [opts] - fetch options plus `timeout` (ms) and `probe` (name
  *   for result.errors; `false` to not record failures, e.g. when a fallback exists)
+ *   and `harmlessPost`: this POST cannot change data (an invalid login, a schema
+ *   query), so a scan that only reads may send it
  */
 export async function request(url, opts = {}) {
   const ctx = currentEgress();
-  const { timeout = DEFAULT_TIMEOUT, probe = "http", redirect = "manual", signal, ...fetchOpts } = opts;
+  const { timeout = DEFAULT_TIMEOUT, probe = "http", redirect = "manual", signal, harmlessPost = false, ...fetchOpts } = opts;
   const userAgent = ctx?.userAgent || DEFAULT_USER_AGENT;
 
   // Wait for a rate-limit slot before the timeout starts, so time spent in
@@ -241,6 +294,10 @@ export async function request(url, opts = {}) {
   let init = { ...fetchOpts, headers: withUserAgent(fetchOpts.headers, userAgent) };
 
   try {
+    const sending = String(init.method || "GET").toUpperCase();
+    if (ctx?.methods && !ctx.methods.has(sending) && !(harmlessPost === true && sending === "POST")) {
+      throw new EgressBlockedError(current, `${sending} can change data`, "this scan's read-only limit");
+    }
     for (let hop = 0; ; hop++) {
       const verdict = checkEgress(current, { redirect: hop > 0 }, ctx);
       if (!verdict.allowed) {
@@ -476,6 +533,9 @@ export function egressSummary(ctx = currentEgress()) {
     hosts: contacted,
     thirdPartyHosts: contacted.filter((h) => isThirdParty(ctx, h.host)),
     blocked: sortHosts(ctx.blocked),
+    ...(readsOnly(ctx) ? { readOnly: true } : {}),
+    ...(ctx.skippedActions.size ? { skippedActions: { count: ctx.skippedActions.size, routes: [...ctx.skippedActions].sort().slice(0, 50) } } : {}),
+    [LEFT_OUT]: ctx.leftOut,
   };
 }
 

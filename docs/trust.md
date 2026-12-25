@@ -27,10 +27,36 @@ ISO 27001. This page shows evidence instead.
   A test fails if a byte of it changes.
   Make your own SBOM with `npx penthera --repo . --sbom sbom.cdx.json`.
 
+## Check it yourself
+
+Start with the [five checks in the README](https://github.com/danoszz/penthera/blob/main/README.md#ok-but-how-do-i-know-penthera-itself-is-safe-and-not-malware).
+These two go further.
+
+**Is the package the same code as on GitHub?** In an empty folder:
+
+```bash
+git clone --depth 1 --branch v2.6.0 https://github.com/danoszz/penthera.git source
+npm install penthera@2.6.0
+diff -r node_modules/penthera source | grep -v "^Only in source"
+```
+
+A good result prints nothing after the install: every file in the package is
+identical to the one in the repository. The repository also holds tests and docs
+that the package leaves out.
+
+**Are the detection rules signed?** Run `npx penthera@2.6.0 rules list`. It lists
+every bundled rule pack and the key that signed it. A pack whose signature does
+not verify is refused unless you pass `--allow-unsigned-rules`.
+
+These checks cover version 2.6.0 only. They show where the code came from, not
+that it has no bugs. No outside company has audited Penthera.
+
 ## Checked in public
 
 - **OpenSSF Scorecard,** every week:
   [the current score](https://scorecard.dev/viewer/?uri=github.com/danoszz/penthera).
+  Its weak spot is code review, 1 out of 10 on 25 December 2026: most changes
+  have no approval from a second person.
 - **CodeQL** on every pull request, and a dependency capability diff that
   Penthera posts on every pull request that changes the lockfile.
 - **Benchmarks,** published with their losses:

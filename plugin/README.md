@@ -44,21 +44,36 @@ The skill pre-approves only reading files. Commands, Penthera's own included, an
 file edits follow your Claude permission settings. Only when you ask, Penthera can
 also add a git hook or a workflow file, or install an npm package.
 
+The git hook runs the Penthera you installed. If that one is gone, the hook downloads the
+same version from npm. The workflow for AI tool setup downloads it too, on GitHub.
+
 ## Data
 
-Penthera reads your project on your machine and uploads none of it. Claude reads
+By default Penthera reads your project on your machine and uploads none of it. Claude reads
 the findings, as it reads any command output.
 
 A scan of a live URL uses the network. Scan only a URL you are allowed to test:
 
+- By default it sends no attack payloads. It does look for common paths, and sends one invalid
+  login to `/api/login` and one GraphQL schema query. `--profile quick` skips the login.
+- From 2.6.1 it doesn't send `DELETE`, `PUT` or `PATCH` by default, and leaves alone the
+  routes in the app's OpenAPI file that name an action, such as `/cron` or `/delete`.
+  Versions up to 2.6.0 could send them. An app that changes data on a plain visit to
+  another address still does so: prefer a staging copy.
 - By default it contacts that URL, looks up its mail records in DNS, downloads the
   public Retire.js list from GitHub or jsDelivr, and may fetch the scripts your
-  page loads from other hosts. `--offline` turns those extras off.
-- `--recon` and `--all` also send the domain name to crt.sh, web.archive.org and
+  page loads from other hosts, and from hosts those redirect to. `--offline` turns those
+  extras off.
+- `--recon`, `--all` and `--profile deep` also send the domain name to crt.sh, web.archive.org and
   otx.alienvault.com.
-- `penthera deps --online` asks the npm registry about your packages.
+- `penthera deps --online` sends your package names, private ones too, to the npm registry.
+- `penthera install` lets npm use the registry.
 
-All of it is listed in the [privacy page](https://docs.penthera.org/privacy).
+Two options send parts of your code to an Ollama model you choose: `--ai`, with known
+secrets masked, and `--fix-model`, without masking. Both are off by default. A cloud model in Ollama forwards that code to ollama.com, so pick
+one that runs on your computer if your code must stay there.
+
+More detail is in the [privacy page](https://docs.penthera.org/privacy).
 
 ## More
 

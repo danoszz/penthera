@@ -146,7 +146,7 @@ Every tool is read-only. None writes a file, applies a fix, or runs a shell.
 | `audit_ai_tooling` | The project's skills, MCP servers, hooks, permissions and rule files, graded A to F, or no grade if it finds no agent config. A `path` other than the workspace root can also be a skill folder or its `SKILL.md` | none |
 | `runtime_advisories` | Advisories and end of life for the PHP, nginx, Apache, Node.js, Python, OpenSSL or MongoDB a project pins, or the PHP, nginx, Apache or OpenSSL a `Server` or `X-Powered-By` header shows | none |
 | `explain_finding` | What a finding's rule checks, why it matters, how to fix it, references and OWASP ids | none |
-| `scan_url` | A passive scan of a running app: TLS, headers, cookies, CORS, exposed files, OpenAPI and auth smoke checks | the target only (see below) |
+| `scan_url` | A scan of a running app without attack payloads, `PUT`, `PATCH` or `DELETE`: TLS, headers, cookies, CORS, exposed files, OpenAPI and auth smoke checks | the target only (see below) |
 
 Each scan tool's result has the findings as structured JSON, and as text the
 [agent brief](brief.md): a verdict, `Site not read` when a firewall refused `scan_url`, what to act on, what to check first, what

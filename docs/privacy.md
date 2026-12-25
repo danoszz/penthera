@@ -13,8 +13,9 @@ This applies to the CLI, the dashboard and the npm package. The website, [penthe
 The site also counts a few named events with Web Analytics, to see how many checks run and how many lead to an install: a check ran (and whether it returned a report or an error), a copy button was used (which one, such as "install", "mcp", or "repo-result" for the code-scan command next to a check result), and a link was followed (which one: GitHub, npm, @penthera_org on X, the Pro waitlist or the report download; "github-star-result" is the Star on GitHub link next to a check result). An event carries its name and that one label, nothing else: never the URL or host you checked, the score, or anything you type or paste. Like page views, events set no cookies. The Pro waitlist is an email you write and send yourself: the form only fills it in, and penthera.org stores nothing from it.
 
 - **Scan traffic goes to the target you name.** Auth tokens passed with `--auth-bearer`, `--auth-cookie`, or `PENTHERA_*` env vars are sent only to that target.
+- **A URL scan sends more than page visits.** The quick and standard profiles try about 130 common addresses and send one GraphQL schema query. Standard also sends one invalid login to `/api/login`. Neither sends attack payloads. From 2.6.1 neither sends `DELETE`, `PUT` or `PATCH`, and both leave alone the routes in your OpenAPI file that name an action, such as `/cron` or `/delete` ([what still can change data](METHODOLOGY.md#non-destructive-by-default)).
 - **Every request identifies itself** as `penthera/<version> (+https://github.com/danoszz/penthera)`, so a target's operator can tell where the traffic comes from. Override it with `--user-agent`.
-- **Reports stay local.** Penthera writes them to `reports/` (gitignored) on your machine.
+- **Reports stay local.** A scan from the command line writes a report only when you ask for one, for example with `-o report.json`. The setup wizard and the dashboard save theirs in `reports/` in your project.
 - **Every scan lists the third-party hosts it contacted** besides the target, in the terminal summary and in the report's "Network egress" section.
 
 Without `--offline`, a scan may contact these third parties:
@@ -22,10 +23,10 @@ Without `--offline`, a scan may contact these third parties:
 | Host | When | What it learns |
 |---|---|---|
 | `raw.githubusercontent.com`, `cdn.jsdelivr.net` | Retire.js check (standard and deep profiles) | That someone downloaded the public database. Nothing about your target. |
-| `crt.sh`, `web.archive.org`, `otx.alienvault.com` | `--recon` only | The target domain. |
-| CDN hosts serving your page's `<script src>` | Retire.js check, when a script's version can only be read from its contents | That someone fetched that public script. |
+| `crt.sh`, `web.archive.org`, `otx.alienvault.com` | `--recon`, `--all` and `--profile deep` | The target domain. |
+| CDN hosts serving your page's `<script src>`, and hosts they redirect to | Retire.js check, when a script's version can only be read from its contents | That someone fetched that public script. |
 
-Other commands stay local unless you opt in. `penthera deps` makes no network requests by default. With `--online` it sends GET requests for public package metadata to the npm registry (`registry.npmjs.org`, or your `npm_config_registry`), and nothing about your project. `--fix-model` talks only to a local Ollama on `127.0.0.1:11434`.
+Other commands stay local unless you opt in. One exception: the git hook downloads the same Penthera version from npm if the installed one is gone. `penthera deps` makes no network requests by default. With `--online` it sends GET requests for public package metadata to the npm registry (`registry.npmjs.org`, or your `npm_config_registry`), so the registry learns your package names, private ones included. `penthera install` lets npm talk to your configured registry. `--suppliers` contacts the domains you list. `--giants-online` runs other scanners that contact their own services. `--fix-model` talks only to a local Ollama on `127.0.0.1:11434`. It sends up to 12,000 characters of one code file, and does not mask secrets in it. If you name an Ollama cloud model there, Ollama forwards that code to ollama.com, and `--fix-model` doesn't ask first, as `--ai` does. Name a model that runs on your computer.
 
 `penthera mcp` talks to your agent over stdin and stdout and opens no port. Of its tools, only `scan_url` uses the network, and it stays on the target and the hosts you listed with `--allow-host`. A redirect may also move between the apex and `www.`, or to a subdomain of the target, never to a sibling or a parent host. It never contacts the hosts above, and it uses the vendored Retire.js snapshot. Without `--offline` it makes the same DNS lookups as a URL scan. See [docs/commands/mcp.md](commands/mcp.md).
 
@@ -78,7 +79,7 @@ With `--offline`, the HTTP client refuses every host except the scan target. A r
 - **`--suppliers` is refused**, because it rates third-party domains.
 - **DNS:** reaching a remote target needs DNS. The SPF, DMARC and MX lookups of the email check are skipped with `--offline`. A `localhost` or IP target needs no DNS at all.
 
-Penthera never fetches rules or code at runtime. Templates, wordlists and the vulnerability database ship in the package.
+Penthera never fetches rules or code at runtime, except the public Retire.js list named above, which is data. Templates, wordlists and the vulnerability database ship in the package.
 
 ### Inconclusive probes
 

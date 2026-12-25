@@ -106,7 +106,7 @@ export async function executeScan(config) {
 
   let baselineStats = null;
   if (baseline) {
-    const comparison = compareWithBaseline(merged.findings, resolve(baseline));
+    const comparison = compareWithBaseline(merged.findings, resolve(baseline), { result: merged });
     baselineStats = comparison.stats;
     if (quiet) merged.findings = comparison.newFindings;
   }
