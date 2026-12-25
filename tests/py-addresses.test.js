@@ -49,6 +49,11 @@ describe("a visitor chooses the host or the file", () => {
     ["a Path opened by its method", "path-traversal none", FAST("name: str", "p = BASE / name\nwith p.open() as f:\n    return f.read()")],
     ["the extension in front, by number", "path-traversal none", FLASK("f = request.files['file']\next = f.filename.rsplit('.', 1)[1]\nf.save('{1}{0}'.format(uuid.uuid4().hex, ext))")],
     ["the name part of a list of parts", "path-traversal none", FLASK("f = request.files['file']\nparts = f.filename.rsplit('.', 1)\nf.save(os.path.join('up', f'{parts[0]}.{parts[1]}'))")],
+    ["a host behind a scheme that is filled in", "ssrf none", FLASK("return requests.get('{}://{}/x'.format('https', request.args['h'])).text")],
+    ["a width that is filled in", "path-traversal none", FLASK("return open('{:>{w}}'.format(request.args['n'], w=3)).read()")],
+    ["a taken name, which is no check on it", "path-traversal none", FLASK("f = request.files['file']\nif f.filename in os.listdir('up'):\n    return 'exists', 409\nf.save(os.path.join('up', f.filename))")],
+    ["a taken name from a list", "path-traversal none", FLASK("n = request.form['n']\nfiles = os.listdir('up')\nif n in files:\n    n = '1' + n\nopen(os.path.join('up', n), 'wb').write(b)")],
+    ["parts that are set again in a branch", "path-traversal none", FLASK("f = request.files['file']\nparts = f.filename.rsplit('.', 1)\nif x:\n    parts = request.form.getlist('p')\nf.save(os.path.join('up', f'a.{parts[1]}'))")],
     ["a host by name, given last", "ssrf none", FLASK("return requests.get('https://{host}/{id}'.format(id=1, host=request.args['h'])).text")],
     ["the name part of an upload", "path-traversal none", FLASK("f = request.files['file']\nname, ext = os.path.splitext(f.filename)\nf.save(os.path.join('up', name + '_1' + ext))")],
     ["a table that falls back on the value", "ssrf none", FLASK("url = request.args['u']\nurl = ALIASES.get(url, url)\nreturn requests.get(url).text")],
@@ -102,6 +107,8 @@ describe("the file chooses", () => {
     ["a name made here, with the file's extension", FLASK("f = request.files['file']\next = f.filename.rsplit('.', 1)[1]\nf.save(os.path.join('uploads', f'{uuid4().hex}.{ext}'))")],
     ["the same with %", FLASK("f = request.files['file']\next = f.filename.rsplit('.', 1)[1].lower()\nfilename = '%s.%s' % (uuid.uuid4().hex, ext)\nf.save(os.path.join('up', filename))")],
     ["the same with format()", FLASK("f = request.files['file']\next = f.filename.rsplit('.', 1)[1]\nf.save(os.path.join('up', '{}.{}'.format(uuid.uuid4().hex, ext)))")],
+    ["a fixed address in the first place", `API = "https://api.example.com/v1/"\n${FLASK("return requests.get('{}{}'.format(API, request.args['p'])).text")}`],
+    ["a fixed address given as text", FLASK("return requests.get('{}{}'.format('https://api.example.com/v1/', request.args['p'])).text")],
     ["the same with numbered places", FLASK("f = request.files['file']\next = os.path.splitext(f.filename)[1]\nname = '{0}{1}'.format(uuid.uuid4().hex, ext)\nf.save(os.path.join('up', name))")],
     ["the same with named places", FLASK("f = request.files['file']\next = os.path.splitext(f.filename)[1]\nf.save(os.path.join('up', '{name}{ext}'.format(ext=ext, name=uuid.uuid4().hex)))")],
     ["the same from a list of parts", FLASK("f = request.files['file']\nparts = f.filename.rsplit('.', 1)\nf.save(os.path.join('up', f'{uuid4().hex}.{parts[1]}'))")],
@@ -183,6 +190,12 @@ describe("a long, ordinary script is read whole", () => {
     ["one name set in branches, read after each", many(300, (i) => `if k == ${i}:\n    url = "https://a.com/${i}"\nrequests.get(url)`)],
     ["a text cleaned step by step", `n = "a"\n${many(300, (i) => `n = n.replace("${i}", "")`)}\nopen(n)`],
   ])("%s", (_, src) => expect(read(`${IMPORTS}${src}\n`)).toEqual({ cut: [], seen: "" }));
+});
+
+it("reads a line of spaces in time", () => {
+  const t = performance.now();
+  read(FLASK(`n = request.args['n']\nif n in${" ".repeat(60_000)}x:\n    pass\nreturn send_file(n)`));
+  expect(performance.now() - t).toBeLessThan(1000);
 });
 
 describe("the finding", () => {
