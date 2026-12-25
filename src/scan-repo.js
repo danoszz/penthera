@@ -47,6 +47,17 @@ function append(target, items) {
   for (const item of items) target.push(item);
 }
 
+/**
+ * A Supabase service-role key under a public name is found by two rules. Where the
+ * Supabase finding says it for the same name in the same file, at the same severity
+ * and confidence, the general one only repeats it. In any other case both stay.
+ */
+function dropSameKey(result, supabase) {
+  const said = (f) => supabase.some((s) => s.templateId === "supabase-service-role-exposed" && s.file === f.file
+    && s.severity === f.severity && s.confidence === f.confidence && s.title.includes(`\`${f.variable}\``));
+  result.findings = result.findings.filter((f) => f.templateId !== "public-env-secret" || !said(f));
+}
+
 /** A file a check would have read but refused: a link out, a device, a FIFO, UTF-16, too large. */
 export function refusedFileFinding(e, repoPath) {
   const name = relative(resolve(repoPath), resolve(repoPath, e.path)).split(sep).join("/") || e.path;
@@ -353,6 +364,7 @@ export async function scanRepo(repoPath, opts = {}) {
   // ── Phase 1e: Supabase: service-role key in client code, tables without RLS
   progress("Checking Supabase keys and row-level security...");
   const supabase = scanSupabase(repoPath, { ignored });
+  dropSameKey(result, supabase.findings);
   append(result.findings, supabase.findings);
   // The SQL files it read, so Coverage reports what was read, not what exists (row 23).
   result.supabase = { migrations: supabase.migrations, read: supabase.read };
