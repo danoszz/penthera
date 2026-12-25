@@ -184,7 +184,7 @@ flowchart LR
 
     subgraph RS["penthera --repo ."]
         W1["Secrets<br/>provider key formats<br/>.gitignore aware<br/>code, config, HCL,<br/>notebooks"]
-        W2["Routes and boundaries<br/>Next.js, Express,<br/>Hono, Fastify<br/>auth per route<br/>risky patterns"]
+        W2["Routes and boundaries<br/>Next.js, SvelteKit,<br/>Express, Hono, Fastify<br/>auth per route<br/>risky patterns"]
         W3["Code sinks, taint-lite<br/>eval, new Function,<br/>node:vm, shell exec<br/>with request data<br/>one file, no call graph"]
         W4["Library mode<br/>exported parameters<br/>count as untrusted"]
         W5["CI and runtimes<br/>Actions: pwn request,<br/>script injection,<br/>unpinned actions<br/>runtime pin advisories"]

@@ -14,7 +14,7 @@ Black-box scans of a running app (localhost, preview, or staging) and white-box 
 |------|---------|----------|
 | **Project check** | `penthera .` or `penthera <folder>` | Your code, your packages and your AI tool setup in one run with one verdict: the repo scan, [`penthera deps`](deps.md) and [`penthera agents`](agents.md) together. Offline. From 2.6.0 |
 | **URL scan** | `penthera https://example.com` | TLS (including [post-quantum key exchange](../post-quantum.md)), fingerprinting, endpoint discovery, templates, CORS, cookies, JS CVEs, param discovery, OpenAPI/FastAPI probes, security headers, auth hardening |
-| **Repo scan** | `penthera --repo ./my-app` | API route discovery (Next.js, Express, Hono, Fastify), trust-boundary mapping, hardcoded-secret scanning (including Anthropic, OpenAI, Gemini, Groq, Hugging Face and other AI provider keys), security headers, cookie flags, CORS and login rate limits as your code sets them (the checks [`penthera fix`](fix.md) fixes), your GitHub Actions workflows ([below](#github-actions-workflows)), a [crypto inventory](../post-quantum.md#your-code) (short RSA keys, SHA-1 signatures, classical key exchange), and [XML parsers that load external entities](#xml-parsers-that-load-external-entities) |
+| **Repo scan** | `penthera --repo ./my-app` | API route discovery (Next.js, SvelteKit, Express, Hono, Fastify), trust-boundary mapping, hardcoded-secret scanning (including Anthropic, OpenAI, Gemini, Groq, Hugging Face and other AI provider keys), security headers, cookie flags, CORS and login rate limits as your code sets them (the checks [`penthera fix`](fix.md) fixes), your GitHub Actions workflows ([below](#github-actions-workflows)), a [crypto inventory](../post-quantum.md#your-code) (short RSA keys, SHA-1 signatures, classical key exchange), and [XML parsers that load external entities](#xml-parsers-that-load-external-entities) |
 | **Combined** | `penthera https://staging.app --repo .` | Black-box and white-box in one run |
 | **Interactive** | `penthera` *(no args)* | Setup wizard: detects the project, runs the offline checks, offers the hook and workflow ([init.md](init.md)) |
 | **Machine audit** | `penthera --machine` | macOS checks (keyloggers, persistence, rootkits) |
@@ -263,7 +263,7 @@ routes, for example `--deep reached 3 of 13 routes in your code.`
 | **Agent brief** | `--brief`, or the default when stdout is not a terminal and not CI | Verdict, act on, check first, likely noise, not checked, next: short, for an AI assistant ([brief.md](brief.md)) |
 | **Markdown** | `--markdown file.md` or `-o file.json` | Human-readable report (exec summary, findings tables, fixes). Written next to `-o` automatically |
 | JSON | `--json` or `-o file.json` | CI pipelines, baseline diffs, custom tooling |
-| SARIF | `--sarif file.sarif` | GitHub Security / Code Scanning tab |
+| SARIF | `--sarif file.sarif` | GitHub Security / Code Scanning tab. Each finding names its weakness by CWE where that is clear |
 | AI-audit seeds | `--audit-seeds seeds.json` (with `--repo`) | Repo findings in Cloudflare security-audit-skill `findings.json` form, so an agent running the skill starts from them ([verify.md](verify.md#the-other-way-seeds-for-the-skill)) |
 | Audience report | `--audience developer\|owner\|auditor\|agent` | The same scan written for a developer, an owner, an auditor or an AI assistant ([docs/evidence.md](../evidence.md#audience-reports), [brief.md](brief.md)) |
 | Your template | `--report-template file.md` | Your own Markdown with `{{summary.critical}}`, `{{#each findings}}`, `{{#if x}}`; no code runs |
@@ -450,13 +450,14 @@ A `--repo` scan checks the two leaks most common in a Supabase app. It reads you
 | `supabase-service-role-committed` | high | A service-role key committed outside browser code: a route handler, an Edge Function, a migration, a doc. Low, potential, for the key of a local Supabase stack: one signed with the demo JWT secret Supabase publishes. A key that only claims `iss: supabase-demo` gets full severity. |
 | `supabase-rls-disabled` | high | A migration creates a table in an exposed schema (`public`, or the `[api] schemas` in `supabase/config.toml`) and no migration enables row-level security on it, or a later one disables it. |
 | `supabase-policy-open` | high to low | A permissive policy for `anon`, `authenticated` or everyone checks `true` in `USING` or `WITH CHECK`. High when anyone can update, delete or do everything; medium when only signed-in users can, or anyone can insert; low, potential, for a public read, medium when the table has columns such as `email` or `phone`. |
+| `supabase-bucket-open` | high to low | A migration makes a storage bucket public, or a policy on `storage.objects` asks only for the bucket (`USING (bucket_id = 'x')`), which opens a private bucket too. High when the bucket's name suggests private files (`id-checks`, `invoices`, `attachments`) or anyone can replace or delete files; medium when only signed-in users can, or anyone can add files; low, potential, for a name that says neither, or starts with `public`. A bucket named for public files (`avatars`, `logos`, `product-images`) is not reported for being read. |
 | `supabase-sql-unchecked` | medium, potential | A migration ends inside a string or comment, has a statement over 20,000 tokens, or creates tables or changes row-level security in a `DO` block, function body or `EXECUTE`, which Penthera doesn't read. When such a block turns row-level security on, the `supabase-rls-disabled` findings of that project drop to potential. |
 
 A key is recognized by its shape and its claims: a JWT whose payload says `"role": "service_role"`, or an `sb_secret_` key. The signature isn't checked, and reports show the claim, never the key. A server-only key in a `.env` file git ignores is the right setup, and Penthera says nothing about it. Migrations are read in the order the Supabase CLI applies them. `ALTER TABLE … RENAME`, `SET SCHEMA`, `DROP TABLE`, `DROP POLICY`, `search_path`, and `REVOKE ALL … FROM anon, authenticated` (also as default privileges on tables) are followed. Hits in test folders are reported at potential confidence. Client code that git ignores is still reported, at high. Env names are one finding per file: several public names for the key, or several server-only names read in client code, are listed together with a count, the first 20 and a digest of the set. A file with more than 1,000 distinct names, or a repo with more than 20,000 of one kind, is named as not fully checked and the scan exits 2. Past 1,000 files of one kind, the rest are counted into one finding that names the first 20, and the scan exits 2. Names in SQL are cut at 63 bytes, as PostgreSQL does; a name over 1,024 characters marks the migration not fully checked. Tables without row-level security are one finding per migration file, and open policies one per file and severity, each with a count and the first 20 names, tables with columns such as `email` first. The title carries a short digest of the whole list, and a policy's title says what it grants (command, roles, which clause is `true`), so a suppression or baseline covers that exact set and grant: a new table or a broadened policy shows again. Past 50,000 tables and policies, Penthera stops tracking and marks the scan incomplete. It still notes every later statement that can leave a table in an exposed schema reachable: a new table, `DISABLE ROW LEVEL SECURITY`, a move into the schema, a policy with `true` in it, or a `GRANT` to `anon`, `authenticated` or everyone. It reports them together at potential confidence, naming up to 1,000. A migration over 16 MiB, a statement over 20,000 tokens, more than 50,000 tables and policies in one project, a file or folder Penthera may not read (a link out of the project, a broken link, a FIFO, a folder it can't list), or more work than the migrations' size allows makes the scan incomplete (exit 2). `explain_finding` knows all five ids.
 
 The secret scan also reports a database or queue URL with its password (`postgresql://app:…@db.prod…`, also in a committed `.env.production`; local hosts such as `localhost`, `db` or `postgres` and `${VAR}` placeholders are not), a secret read from the environment with a literal fallback (`process.env.JWT_SECRET || "dev"`, `?? "changeme"`), and `jwt.sign` with a key written in the code.
 
-**Limits.** It doesn't read the database, so row-level security turned on in the dashboard but not in a migration is reported as off. It doesn't check what a policy's condition allows beyond `true`, views (which skip row-level security by default), storage buckets, or functions marked `security definer`. Client code is found from `"use client"`, the file type, the framework in `package.json`, relative, `@/` and `~/` imports, and links inside the project. Other path aliases, and a key split across strings or built at run time, are not followed: such a key is reported as committed (high), not dropped. A Next.js `pages/` file counts as client code as a whole, so a key read only in `getServerSideProps` is reported too. On the E11b development half of Samsung CredData (337 repositories, 35,183 labelled lines) and 300 benign npm and PyPI packages, it reported nothing, so the secret scan's precision there is unchanged. Neither set holds a Supabase app, so recall is measured only on our own fixtures (`tests/supabase.test.js`). A clean result means none of these patterns was found in what it read.
+**Limits.** It doesn't read the database, so row-level security turned on in the dashboard but not in a migration is reported as off. It doesn't check what a policy's condition allows beyond `true`, views (which skip row-level security by default), or functions marked `security definer`. A bucket made public in the dashboard, in `config.toml`, with `createBucket(` or in a `DO` block is not seen, and a storage policy that also asks for something else than a sign-in or a file type counts as closed. Client code is found from `"use client"`, the file type, the framework in `package.json`, relative, `@/` and `~/` imports, and links inside the project. Other path aliases, and a key split across strings or built at run time, are not followed: such a key is reported as committed (high), not dropped. A Next.js `pages/` file counts as client code as a whole, so a key read only in `getServerSideProps` is reported too. On the E11b development half of Samsung CredData (337 repositories, 35,183 labelled lines) and 300 benign npm and PyPI packages, it reported nothing, so the secret scan's precision there is unchanged. Neither set holds a Supabase app, so recall is measured only on our own fixtures (`tests/supabase.test.js`). A clean result means none of these patterns was found in what it read.
 
 ### Coverage: what a repo scan read
 
@@ -527,7 +528,30 @@ a whole operand: `decodeURIComponent(m[1])`, `m[1].replace(…)` or a write to `
 finding. For SQL only fixed
 values and numbers narrow: a character class inside quotes and escape helpers such as pg's
 `escapeLiteral` do not, since quoting rules differ by driver. Not followed: query builders' own `where(` text, `db?.query(`,
-inline `require("fs").readFile(`, SSRF and open redirects (no rule yet).
+inline `require("fs").readFile(`.
+
+Two rules ask who chooses the host of an address. In JavaScript and TypeScript, `ssrf in
+<file>` (high): the server fetches an address from the request, with `fetch`, axios, got, ky,
+needle, superagent, undici, `http.get`, `https.request`, a client made with `axios.create(` or a
+headless browser's `page.goto`. `open-redirect in <file>` (medium): `redirect(`, `res.redirect(`,
+`NextResponse.redirect(` or a `Location` header takes it. An address with a fixed host is fine: `https://api.example.com/${id}`,
+`/invoices/${id}`, `${API_URL}/v1/${id}`. A check on the address lowers the finding and never hides it:
+
+| The check in the file | What you get |
+|---|---|
+| None | The finding, `likely` |
+| One Penthera can't judge (`isAllowed(url)`, `url = normalize(url)`, a list of hosts), or one that can be passed (`startsWith("/")`) | One level lower, `potential`. A fetch behind a check is then medium, which doesn't fail the run |
+| A redirect to `${origin}${next}`, where `next` is a constant that starts with `/` | An info note |
+
+A check counts when it can stop something: `if (!isAllowed(url)) return`, not `isAllowed(url);` alone, a
+log line, a cache or a rate limit. No check on a fetch is good enough for a note, since two programs can
+read one address as two hosts. A redirect to a bare path stays a finding, also when the path has to start with one `/`: browsers
+read `/\evil.com` as another site. A test for `http://` or `https://`, for a file type or with a
+schema such as zod's `url()` is no check. Not followed: an address through a function in another
+file or a method of an object or a class, one read back from a database, a path the visitor sends
+(`req.url`, a Next.js route's `params`), a library's own return value (so a checkout
+session's `url` is not reported), cookies and headers, a list walked by its index or with
+`reduce`, an address set on an object later (`config.url = next`), the older `request` package, redirects in browser code (`window.location`).
 
 Python files (`.py`) are read by the same check, outside `venv`, `.venv`, `site-packages`,
 `__pycache__`, `.tox` and test files (`test_*.py`, `*_test.py`, `conftest.py`). Request data is
@@ -536,13 +560,22 @@ Django's `GET`, `POST`, `COOKIES`, `META`, `FILES` and `body`, Starlette's `quer
 `await request.body()`, the parameters of route functions (`@app.route`, `@app.post`,
 `@router.get`; not `Depends(…)` or the framework's own objects), and the arguments after
 `request` in a Django view. It is followed through assignments, `for` loops, `append`, and one
-step into a function in the same file. Four findings come from it: `eval in <file>` (`eval`,
+step into a function in the same file. Seven findings come from it: `eval in <file>` (`eval`,
 `exec` or `compile` of a value that isn't a literal; `likely` with request data, `potential`
 without), `command-injection in <file>` (request data in `os.system`, `os.popen` or
 `subprocess` with `shell=True` or `["sh", "-c", …]`), `sql-injection in <file>` (request data
 in the SQL text of `.execute(`, `.raw(`, `.extra(`, `text(` or `RawSQL(`; values passed as
 parameters are fine), and `deserialization in <file>` (`pickle`, `dill`, `marshal`,
-`jsonpickle`, or `yaml.load` without a safe `Loader`, on a value that isn't a literal). The
+`jsonpickle`, or `yaml.load` without a safe `Loader`, on a value that isn't a literal). The other
+three ask who chooses the host or the file, one function at a time: `ssrf in <file>` (requests,
+httpx, urllib, aiohttp), `open-redirect in <file>` (Flask's and Django's `redirect(`, FastAPI's
+`RedirectResponse(`) and `path-traversal in <file>` (`open(`, `send_file(`, `FileResponse(`, `Path`
+methods, and an upload saved under its own `filename`). A check lowers them as in the table above, and
+none gives a note: `urlparse` and `requests` can read one address as two hosts. `send_from_directory`,
+`secure_filename` and a route parameter without `:path` are fine. These three don't follow cookies,
+headers, the arguments after `request` in a Django view, a list comprehension, or a route parameter
+whose type FastAPI fills in: `Depends(`, or a type named `Settings`, `Session`, `Current…` or `…Dep`
+that the file doesn't define as a model. For the four other findings, the
 same narrowing applies, in Python form: `int(x)` or `float(x)`, `"a" if c else "b"`,
 `if x not in ("ls", "cat"): return`, and `if not re.fullmatch("^(asc|desc)$", x): return`;
 `re.match` and `re.search` don't count, `x not in ("one string")` is a substring test and
@@ -556,8 +589,9 @@ can't be read at all (a FIFO, a device, no permission), is named and makes the
 scan incomplete: it exits 2. A route or server file linked to another file in
 the project is read through the link. One linked out of the project or to
 nothing, or a linked folder outside it, is named the same way. Route analysis reads Next.js route handlers anywhere under `app/` or
-`src/app/` and a Worker's `export default { fetch }` entry, besides Express,
-Hono and Fastify routes. How many routes it found is part of Coverage, not a
+`src/app/`, Next.js `pages/api`, SvelteKit's `+server` and `+page.server` files
+and a Worker's `export default { fetch }` entry, besides Express, Hono and
+Fastify routes. How many routes it found is part of Coverage, not a
 finding. Source files no code
 analysis read are listed as blind spots, up to 200. A file that was not read
 is unchecked, not clean. Headers read from code are marked `potential`: your

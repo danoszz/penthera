@@ -65,6 +65,10 @@ const RULES = {
     why: "This policy lets every visitor through, so row-level security protects nothing on this table.",
     act: "Limit the policy to the rows a user owns, for example `auth.uid() = user_id`.",
   },
+  "supabase-bucket-open": {
+    why: "People who don't own the files in this storage bucket can open them, or change them.",
+    act: "Make the bucket private, let each user reach only their own folder, and share files with signed links that expire.",
+  },
   "public-env-secret": {
     why: "Next.js and Vite copy every NEXT_PUBLIC_ or VITE_ variable into the JavaScript each visitor downloads, so this value is public.",
     act: "Rotate the value, drop the public prefix, and read it only in server code (a Route Handler or a Server Action).",
@@ -211,6 +215,14 @@ const CODE_PATTERNS = {
   "path-traversal": {
     why: "If a visitor's input reaches this path, they can read or write files outside the folder you meant.",
     act: "Resolve the path against a fixed folder and check it stays inside, or map names to files with an allowlist.",
+  },
+  ssrf: {
+    why: "A visitor can make your server fetch an address of their choice, such as an internal service or your cloud's metadata address.",
+    act: "Compare the hostname with a fixed list, fetch an address built from the checked parts, and follow no redirects.",
+  },
+  "open-redirect": {
+    why: "A link that starts at your site can send your user on to a fake login page.",
+    act: "Look the page up in a fixed list, or put your own origin and a \"/\" in front of the path. Checking for a leading \"/\" is not enough.",
   },
   deserialization: {
     why: "If a visitor's data reaches this loader, it can build objects that run code on your server.",

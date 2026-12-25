@@ -7,6 +7,7 @@ import { writeFileSync, readFileSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { resolveWstgTags } from "../lib/owasp-wstg.js";
 import { referencesFor } from "../lib/references.js";
+import { cweFor, cweTag, ruleCwe } from "../lib/cwe.js";
 import { formatDepsTerminal, uncheckedDeps } from "../lib/deps/report.js";
 import { describeCoverage } from "../lib/coverage.js";
 import { nothingClaim, notRead, siteUnread, SITE_NOT_READ, gapsText } from "./report/unread.js";
@@ -690,6 +691,9 @@ export function formatSarif(raw) {
     const ruleId = f.templateId || f.category || "unknown";
 
     const refs = referencesFor(f);
+    const cwes = cweFor(f);
+    // A finding that names a route and a file is in the file: `/api/x` is no path in the repo.
+    const place = f.file && String(f.url || "").startsWith("/") && !String(f.file).startsWith("/") ? f.file : f.url;
 
     if (!rules.has(ruleId)) {
       rules.set(ruleId, {
@@ -711,7 +715,7 @@ export function formatSarif(raw) {
         },
         properties: {
           "security-severity": sevToScore(f.severity),
-          tags: ["security", f.category || "general", ...(f.wstg || resolveWstgTags(f))].filter(Boolean),
+          tags: ["security", f.category || "general", ...(f.wstg || resolveWstgTags(f)), ...ruleCwe(ruleId, f).map(cweTag)].filter(Boolean),
           ...(refs.length && { references: refs.map((r) => r.key) }),
         },
       });
@@ -726,16 +730,16 @@ export function formatSarif(raw) {
       locations: [{
         physicalLocation: {
           artifactLocation: {
-            uri: f.url ? toSarifUri(f.url) : fallbackUri,
+            uri: place ? toSarifUri(place) : fallbackUri,
           },
-          ...(f.url && Number.isInteger(f.line) && f.line > 0 ? { region: { startLine: f.line } } : {}),
+          ...(place && Number.isInteger(f.line) && f.line > 0 ? { region: { startLine: f.line } } : {}),
         },
       }],
       // Every other place the same rule hit in this file (secret scan `lines`).
-      ...(f.url && Array.isArray(f.lines) && f.lines.length > 1 ? {
+      ...(place && Array.isArray(f.lines) && f.lines.length > 1 ? {
         relatedLocations: f.lines.filter((l) => Number.isInteger(l) && l > 0 && l !== f.line).slice(0, 50).map((l, id) => ({
           id,
-          physicalLocation: { artifactLocation: { uri: toSarifUri(f.url) }, region: { startLine: l } },
+          physicalLocation: { artifactLocation: { uri: toSarifUri(place) }, region: { startLine: l } },
         })),
       } : {}),
       properties: {
@@ -749,6 +753,7 @@ export function formatSarif(raw) {
         url: f.url,
         httpStatus: f.status,
         wstg: f.wstg || resolveWstgTags(f),
+        ...(cwes.length ? { cwe: cwes, tags: cwes.map(cweTag) } : {}),
         ...(f.foundBy?.length > 1 ? { foundBy: f.foundBy } : {}),
         ...(f.sources?.length ? { sources: f.sources } : {}),
         ...(f.alsoReportedBy?.length ? { alsoReportedBy: f.alsoReportedBy } : {}),

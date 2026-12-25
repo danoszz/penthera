@@ -17,7 +17,7 @@ const f = (o = {}) => ({ severity: "high", confidence: "likely", source: "static
 // Every `pattern` a code-pattern finding can carry: the route checks
 // (src/scan-repo.js sevMap), the sink scans (lib/whitebox/code-sinks.js,
 // py-sinks.js).
-const PATTERNS = ["eval", "innerHTML", "command-injection", "error-leak", "cors-wildcard", "json-parse-unguarded", "sql-injection", "path-traversal", "deserialization"];
+const PATTERNS = ["eval", "innerHTML", "command-injection", "error-leak", "cors-wildcard", "json-parse-unguarded", "sql-injection", "path-traversal", "deserialization", "ssrf", "open-redirect"];
 
 describe("each code pattern maps to its own line", () => {
   it("every pattern the engines emit has a line", () => {
