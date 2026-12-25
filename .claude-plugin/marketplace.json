@@ -12,7 +12,7 @@
     {
       "name": "penthera",
       "description": "Check your vibe-coded app for leaked keys, open data and risky packages before you launch. Free, runs on your machine.",
-      "source": "./plugin",
+      "source": "./plugin-cli",
       "strict": true,
       "skills": [
         "./skills/penthera"

@@ -1,137 +1,142 @@
 /**
- * plugin/ is what Anthropic's plugin directory reads and what
- * `/plugin install penthera@penthera` installs. It carries a copy of the skill,
- * so this keeps the copy identical to skills/penthera (except scripts/) and the
- * folder inside the directory's limits (only allowed file types, no package
- * files, nothing past the file and size caps, a square PNG icon, no broad shell
- * entries in allowed-tools).
+ * Two plugins, two readers.
+ *
+ * plugin/ is what Anthropic's plugin directory reads: text only, Claude reads the
+ * user's code with a checklist and runs nothing. The directory refuses behaviour a
+ * person must approve (running a little-known package, install steps, changes to the
+ * machine), and a second check matches words without knowing what they mean, so
+ * the word list below is stricter than the policy.
+ *
+ * plugin-cli/ is what `/plugin install penthera@penthera` installs from our own
+ * marketplace: a copy of the skill that runs the CLI.
  */
 import { describe, it, expect } from "vitest";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
-import { join, relative } from "node:path";
+import { dirname, join, relative } from "node:path";
 
-const PLUGIN = "plugin";
 const files = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? files(join(dir, e.name)) : [join(dir, e.name)]));
-const pkg = JSON.parse(readFileSync("package.json", "utf-8"));
-// skills/penthera/scripts/ (preflight.sh, validate-report.*) stays in the repo for
-// a checkout, the internal audit and `npx skills add`; the plugin may not ship it.
-const skillFiles = (dir) => files(dir).map((f) => relative(dir, f)).filter((f) => !f.startsWith("scripts/")).sort();
+const read = (f) => readFileSync(f, "utf-8");
+const json = (f) => JSON.parse(read(f));
+const market = () => json(".claude-plugin/marketplace.json");
 
-// Anthropic's directory refused the plugin on 6 Nov 2026 (LOCAL_CODE_FILE_TYPE):
-// unverified publishers may ship only these file types, plus the licence, readme,
-// .gitignore and icon.
-const ALLOWED_EXT = /\.(?:md|markdown|txt|json|ya?ml|png|jpe?g|gif|webp|ico)$/i;
-const ALLOWED_NAME = /^(?:LICEN[CS]E(?:\.\w+)?|README(?:\.\w+)?|\.gitignore)$/i;
-const disallowedFiles = (paths) => paths.filter((f) => !ALLOWED_EXT.test(f) && !ALLOWED_NAME.test(f.split(/[\\/]/).pop()));
+/** A square PNG between 512 and 2048 px, under 2 MB, as the directory's listing wants. */
+function expectIcon(plugin) {
+  const { icon } = json(join(plugin, ".claude-plugin/plugin.json"));
+  expect(icon).toBe("./.claude-plugin/icon.png");
+  const png = readFileSync(join(plugin, icon));
+  expect(png.subarray(1, 4).toString()).toBe("PNG");
+  const w = png.readUInt32BE(16), h = png.readUInt32BE(20);
+  expect(w).toBe(h);
+  expect(w).toBeGreaterThanOrEqual(512);
+  expect(w).toBeLessThanOrEqual(2048);
+  expect(png.length).toBeLessThan(2 * 1024 * 1024);
+}
 
-describe("plugin/ folder", () => {
+describe("plugin/, the text-only plugin in Anthropic's directory", () => {
+  const P = "plugin", SKILL = join(P, "skills/check-my-app/SKILL.md");
+  const texts = () => files(P).filter((f) => /\.(?:md|json)$/.test(f));
+
+  // Unverified publishers may ship only these file types (LOCAL_CODE_FILE_TYPE, 6 Nov 2026).
+  it("ships text and one icon, nothing that runs", () => {
+    const all = files(P).map((f) => relative(P, f)).filter((f) => !f.endsWith(".DS_Store"));
+    expect(all.filter((f) => !/\.(?:md|json)$/.test(f)).sort()).toEqual([".claude-plugin/icon.png", "LICENSE"]);
+    // The manifest is the only JSON: a second one could declare a server (.mcp.json).
+    expect(all.filter((f) => f.endsWith(".json"))).toEqual([".claude-plugin/plugin.json"]);
+    for (const f of files(P)) expect(statSync(f).size, f).toBeLessThan(256 * 1024);
+    for (const f of texts()) expect(read(f), f).not.toMatch(/^#!/);
+    expectIcon(P);
+  });
+
+  it("declares no server, hook or command", () => {
+    const manifest = json(join(P, ".claude-plugin/plugin.json"));
+    for (const k of ["mcpServers", "hooks", "commands", "agents", "lspServers"]) expect(manifest[k], k).toBeUndefined();
+    expect(manifest.name).toBe("penthera");
+    for (const d of ["hooks", "commands", "agents", "bin", "scripts"]) expect(existsSync(join(P, d)), d).toBe(false);
+  });
+
+  it("lets Claude read, and nothing else, without asking", () => {
+    expect(read(SKILL)).toMatch(/^allowed-tools: Read, Grep, Glob, LS$/m);
+    expect(files(join(P, "skills")).filter((f) => f.endsWith("SKILL.md"))).toEqual([SKILL]);
+  });
+
+  // The refusal of 25 Dec 2026 ("Needs a person's approval") names no line. Plugins that
+  // passed after it had dropped these words; ours said "install" 61 times.
+  const WORDS = [
+    /\b(?:un|re)?install\w*/i, /\bdownload\w*/i, /\b(?:npm|npx|pnpm|yarn|bunx?|pipx?|uvx?|cargo|brew|gem|apt|composer)\b/i,
+    /\b(?:curl|wget|bash|zsh|sudo|chmod|subprocess|child_process)\b|(?<![\w-])git (?:clone|commit|push|add|config)\b/i, /\b(?:eval|exec|pickle)\b/i,
+    /https?:|www\.|\b[\w-]+\.(?:com|io|dev|org|net|ai)\b/i, /[\w.]+@[\w-]+/, /\$\{?[A-Za-z_]/,
+    /CLAUDE\.md|AGENTS\.md|mcp\.json|settings(?:\.local)?\.json|\.claude\/|\.cursor|\.env\b|\.ssh/i, /\bhooks?\b/i, /\bfetch(?:es|ed|ing)?\b/i,
+    /\bcredentials?\b/i, /\b(?:sk|rk|pk)_(?:live|test)_|\bghp_|\bAKIA|\bxox[bp]-|-----BEGIN/, /\/plugin\b|marketplace/i, /&#\d+;/, /[\u200b-\u200f\u202a-\u202e\u2060-\u2064]|[\u{e0000}-\u{e007f}]/u,
+  ];
+  const LINK_FIELDS = ["homepage", "repository", "documentationUrl", "supportUrl", "privacyPolicyUrl"];
+  const visible = (f) => {
+    if (!f.endsWith("plugin.json")) return read(f);
+    const m = json(f);
+    for (const k of LINK_FIELDS) delete m[k];
+    delete m.author.url;
+    delete m.icon;
+    return JSON.stringify(m);
+  };
+  it("holds no install step, command, address or settings file name", () => {
+    for (const f of texts()) for (const w of WORDS) expect(visible(f).match(w)?.[0], `${f} ${w}`).toBeUndefined();
+    for (const bad of ["Install it", "npx penthera", "run curl", "see https://x", "docs.example.com", "a@b", "$HOME", "CLAUDE.md", "a git hook", "eval(", "credentials"]) {
+      expect(WORDS.some((w) => w.test(bad)), bad).toBe(true);
+    }
+  });
+
+  it("says that Claude does the reading, may be wrong, and always lists what it did not check", () => {
+    expect(read(SKILL)).toMatch(/not the output of Penthera's rule engine/);
+    expect(read(SKILL)).toMatch(/\*\*Not checked\*\*\. Always include it/);
+    expect(read(join(P, "README.md"))).toMatch(/can miss things and can be wrong/);
+  });
+
+  it("links only to pages it has, and to all of them", () => {
+    const linked = [...read(SKILL).matchAll(/\]\((references\/[\w-]+\.md)\)/g)].map((m) => m[1]).sort();
+    expect(linked).toEqual(files(join(dirname(SKILL), "references")).map((f) => relative(dirname(SKILL), f)).sort());
+  });
+});
+
+describe("plugin-cli/, the plugin of our own marketplace", () => {
+  const P = "plugin-cli";
+  // skills/penthera/scripts/ stays in the repo for a checkout and `npx skills add`.
+  const skillFiles = (dir) => files(dir).map((f) => relative(dir, f)).filter((f) => !f.startsWith("scripts/")).sort();
+
   it("holds an exact copy of skills/penthera, without its scripts", () => {
     const src = skillFiles("skills/penthera");
-    const copy = files(join(PLUGIN, "skills/penthera")).map((f) => relative(join(PLUGIN, "skills/penthera"), f)).sort();
-    expect(copy).toEqual(src);
-    for (const f of src) expect(readFileSync(join(PLUGIN, "skills/penthera", f), "utf-8"), f).toBe(readFileSync(join("skills/penthera", f), "utf-8"));
+    expect(files(join(P, "skills/penthera")).map((f) => relative(join(P, "skills/penthera"), f)).sort()).toEqual(src);
+    for (const f of src) expect(read(join(P, "skills/penthera", f)), f).toBe(read(join("skills/penthera", f)));
+    for (const f of files(join(P, "skills"))) expect(read(f), f).not.toMatch(/scripts\/[\w.-]+\.(?:sh|mjs|js|py)/);
   });
 
-  it("has the same licence as the repo, and the package version", () => {
-    expect(readFileSync(join(PLUGIN, "LICENSE"), "utf-8")).toBe(readFileSync("LICENSE", "utf-8"));
-    const manifest = JSON.parse(readFileSync(join(PLUGIN, ".claude-plugin/plugin.json"), "utf-8"));
+  it("has the repo's licence, the package version and an icon", () => {
+    expect(read(join(P, "LICENSE"))).toBe(read("LICENSE"));
+    expect(read("plugin/LICENSE")).toBe(read("LICENSE"));
+    const manifest = json(join(P, ".claude-plugin/plugin.json")), pkg = json("package.json");
     expect(manifest.version).toBe(pkg.version);
     expect(manifest.name).toBe("penthera");
+    expect(read(join(P, "README.md"))).toContain(`npm install -g penthera@${pkg.version}`);
+    expectIcon(P);
   });
 
-  it("ships no package files, binaries or large files", () => {
-    for (const f of ["package.json", "package-lock.json", "bun.lockb", "bin"]) expect(existsSync(join(PLUGIN, f)), f).toBe(false);
-    const all = files(PLUGIN);
-    expect(all.length).toBeLessThan(512);
-    for (const f of all) expect(statSync(f).size, f).toBeLessThan(256 * 1024);
+  it("pre-approves no shell commands, only reading", () => {
+    for (const f of ["skills/penthera/SKILL.md", join(P, "skills/penthera/SKILL.md")]) expect(read(f).match(/^allowed-tools:\s*"([^"]*)"/m)?.[1], f).toBe("Read");
   });
 
-  it("ships only the file types the directory takes from an unverified publisher", () => {
-    expect(disallowedFiles(files(PLUGIN))).toEqual([]);
-    expect(disallowedFiles(["p/LICENSE", "p/README.md", "p/.gitignore", "p/a.json", "p/b.yml", "p/i.png", "p/s/x.sh", "p/s/y.mjs", "p/z.js", "p/run"]))
-      .toEqual(["p/s/x.sh", "p/s/y.mjs", "p/z.js", "p/run"]);
+  it("starts no MCP server, and links to the docs that say how to add one", () => {
+    for (const f of [".mcp.json", "mcp.json", ".claude-plugin/.mcp.json"]) expect(existsSync(join(P, f)), f).toBe(false);
+    for (const f of ["plugin.json", ".claude-plugin/plugin.json"]) expect(json(join(P, f)).mcpServers, f).toBeUndefined();
+    expect(market().plugins.find((p) => p.name === "penthera").mcpServers).toBeUndefined();
+    expect(read(join(P, "README.md"))).toContain("docs/commands/mcp.md");
+    expect(read("docs/commands/mcp.md")).toContain(`claude mcp add penthera -- npx -y penthera@${json("package.json").version} mcp`);
   });
 
-  // Anthropic's directory held the plugin on 7 Nov 2026 (MCP_FORWARDS_CREDENTIAL_ENV):
-  // nothing in it may read a credential from the user's environment or files.
-  // The skill gives the --auth-* command for the user to run; env-var ways stay in docs/.
-  it("reads no credential from the user's environment", () => {
-    const READS = /process\.env\.|PENTHERA_BEARER|PENTHERA_COOKIE|\$\{\s*user_config|\$\{[A-Z_][A-Z0-9_]*\}/;
-    for (const f of files(PLUGIN).filter((f) => !f.endsWith(".png"))) expect(readFileSync(f, "utf-8"), f).not.toMatch(READS);
-    for (const t of ["const k = process.env.KEY", "PENTHERA_BEARER=x", "${user_config.token}", "${API_KEY}"]) expect(t).toMatch(READS);
-  });
-
-  // The hold came back on 7 Nov for credential-shaped instructions: login flags, the
-  // home config files --home reads, a signing key path, a request's auth header.
-  // The plugin links to docs.penthera.org for those; the CLI and docs keep them.
-  it("passes no credential: no login flags, home secrets, key paths or auth headers", () => {
-    const SHAPES = /--auth-(?:bearer|cookie)|\.claude\.json|~\/\.ssh\/|--sign-key|headers\.authorization|cookies\.get\(|"secrets?"|"secret-scanning"/i;
-    for (const f of files(PLUGIN).filter((f) => !f.endsWith(".png"))) expect(readFileSync(f, "utf-8"), f).not.toMatch(SHAPES);
-    for (const t of ["--auth-bearer x", "~/.claude.json", "--sign-key ~/.ssh/id", "req.headers.authorization", "\"secret-scanning\","]) expect(t).toMatch(SHAPES);
-  });
-
-  it("has a skill that calls no script", () => {
-    for (const f of files(join(PLUGIN, "skills/penthera"))) expect(readFileSync(f, "utf-8"), f).not.toMatch(/scripts\/[\w.-]+\.(?:sh|mjs|js|py)/);
-  });
-
-  it("has a square PNG icon between 512 and 2048 px", () => {
-    // The directory's listing shows only the icon that plugin.json names.
-    const { icon } = JSON.parse(readFileSync(join(PLUGIN, ".claude-plugin/plugin.json"), "utf-8"));
-    expect(icon).toBe("./.claude-plugin/icon.png");
-    const png = readFileSync(join(PLUGIN, icon));
-    expect(png.subarray(1, 4).toString()).toBe("PNG");
-    const w = png.readUInt32BE(16), h = png.readUInt32BE(20);
-    expect(w).toBe(h);
-    expect(w).toBeGreaterThanOrEqual(512);
-    expect(w).toBeLessThanOrEqual(2048);
-    expect(png.length).toBeLessThan(2 * 1024 * 1024);
-  });
-
-  it("pre-approves no shell commands, only reading (the directory holds broad Bash entries)", () => {
-    for (const f of ["skills/penthera/SKILL.md", join(PLUGIN, "skills/penthera/SKILL.md")]) {
-      const line = readFileSync(f, "utf-8").match(/^allowed-tools:\s*"([^"]*)"/m)?.[1];
-      expect(line, f).toBe("Read");
-    }
-  });
-
-  // Anthropic's directory refused the plugin on 6 Nov 2026 (LOCAL_CODE_MCP_SERVER):
-  // it takes MCP servers that run on the user's computer only from verified
-  // publishers. The plugin is skill-only; users add the server with `claude mcp add`.
-  it("declares no MCP server in any manifest the directory or another client reads", () => {
-    for (const f of [".mcp.json", "mcp.json", ".claude-plugin/.mcp.json"]) expect(existsSync(join(PLUGIN, f)), f).toBe(false);
-    for (const f of ["plugin.json", ".claude-plugin/plugin.json"]) {
-      const manifest = JSON.parse(readFileSync(join(PLUGIN, f), "utf-8"));
-      expect(manifest.mcpServers, f).toBeUndefined();
-      expect(manifest.keywords, f).not.toContain("mcp");
-    }
-    const market = JSON.parse(readFileSync(".claude-plugin/marketplace.json", "utf-8"));
-    expect(market.plugins.find((p) => p.name === "penthera").mcpServers).toBeUndefined();
-  });
-
-  // The refusal stayed on 2.6.0 (25 Dec 2026) as "Runs an npx or uvx package", so the
-  // plugin holds no command that registers a server either: it links to the docs.
-  it("holds no command that adds an MCP server, and links to the docs that do", () => {
-    for (const f of [join(PLUGIN, "README.md"), join(PLUGIN, "skills/penthera/SKILL.md")]) {
-      const text = readFileSync(f, "utf-8");
-      expect(text, f).not.toMatch(/\bmcp\s+add\b/);
-      expect(text, f).toContain("docs/commands/mcp.md");
-    }
-    expect(readFileSync("docs/commands/mcp.md", "utf-8")).toContain(`claude mcp add penthera -- npx -y penthera@${pkg.version} mcp`);
-  });
-
-  // The directory's check covers launchers that download and run a package. Its docs
-  // accept asking people to install the tool, so the plugin's text names no launcher.
-  it("names no package launcher, and no command Claude Code runs by itself", () => {
-    for (const f of files(PLUGIN).filter((x) => /\.(?:md|json)$/.test(x))) {
-      const text = readFileSync(f, "utf-8");
-      expect(text, f).not.toMatch(/\b(?:npx|bunx|uvx|pipx|npm\s+(?:exec|x)|(?:pnpm|yarn)\s+dlx|uv\s+(?:run|tool))\b/i);
-      expect(text, f).not.toMatch(/(?:^|\s)!`|^```!/m);
-    }
-    expect(readFileSync(join(PLUGIN, "README.md"), "utf-8")).toContain(`npm install -g penthera@${pkg.version}`);
+  // Held on 7 Nov 2026 for credential-shaped text. The CLI docs keep those; the plugin links to them.
+  it("reads and passes no credential", () => {
+    const SHAPES = /process\.env\.|PENTHERA_BEARER|PENTHERA_COOKIE|\$\{\s*user_config|--auth-(?:bearer|cookie)|\.claude\.json|~\/\.ssh\/|--sign-key|headers\.authorization/i;
+    for (const f of files(P).filter((x) => !x.endsWith(".png"))) expect(read(f), f).not.toMatch(SHAPES);
   });
 
   it("is the folder the marketplace entry installs", () => {
-    const market = JSON.parse(readFileSync(".claude-plugin/marketplace.json", "utf-8"));
-    expect(market.plugins.find((p) => p.name === "penthera").source).toBe("./plugin");
+    expect(market().plugins.find((p) => p.name === "penthera").source).toBe("./plugin-cli");
   });
 });

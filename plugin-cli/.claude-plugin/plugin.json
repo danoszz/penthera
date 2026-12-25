@@ -1,0 +1,28 @@
+{
+  "name": "penthera",
+  "version": "2.6.1",
+  "description": "Check your vibe-coded app for leaked keys, open data and risky packages before you launch. Free, runs on your machine.",
+  "author": {
+    "name": "Daan van der Zwaag",
+    "url": "https://github.com/danoszz"
+  },
+  "icon": "./.claude-plugin/icon.png",
+  "homepage": "https://penthera.org",
+  "repository": "https://github.com/danoszz/penthera",
+  "documentationUrl": "https://docs.penthera.org",
+  "supportUrl": "https://github.com/danoszz/penthera/issues",
+  "privacyPolicyUrl": "https://docs.penthera.org/privacy",
+  "license": "MIT",
+  "keywords": [
+    "security",
+    "scanner",
+    "pentest",
+    "owasp",
+    "sarif",
+    "cli",
+    "vibecoding",
+    "supply-chain",
+    "ai-security",
+    "nis2"
+  ]
+}

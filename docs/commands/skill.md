@@ -24,9 +24,9 @@ cp -r skills/penthera .cursor/skills/penthera     # Cursor
 cp -r skills/penthera .claude/skills/penthera     # Claude Code
 ```
 
-Or as a plugin. The plugin holds only the skill, which runs the pinned CLI; it
-starts no MCP server (Anthropic's plugin directory accepts a server that runs
-on your computer only from verified publishers). To add the MCP server, run
+Or as a plugin from our own marketplace. It holds only the skill, which runs the
+pinned CLI; it starts no MCP server. (The plugin we send to Claude's plugin directory is
+[another one](../claude-plugin.md): text only, and it runs nothing.) To add the MCP server, run
 `claude mcp add penthera -- npx -y penthera@2.6.1 mcp` ([mcp.md](mcp.md#claude-code)).
 In Claude Code:
 
@@ -69,8 +69,8 @@ confirmation only before active modes (`--deep`, `--fuzz`, `--adaptive`, `--all`
 `--profile deep`). You are responsible for every target you pass it. Before the
 first scan the agent runs the skill's preflight checks: Node.js 22 or later, a
 working `penthera` command, a `reports/` folder, and an authorized target. They
-are plain steps in SKILL.md, so the skill runs no script of its own. The Claude
-plugin ships Markdown and JSON only, as Anthropic's plugin directory requires. An
+are plain steps in SKILL.md, so the skill runs no script of its own. The
+plugin leaves the script out. An
 install with `npx skills add`, or a checkout, still has the same checks as a
 script, from your project folder:
 

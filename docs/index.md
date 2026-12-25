@@ -49,6 +49,7 @@ For "is my AI setup safe, and can my agent run Penthera?"
 |---|---|
 | "Is this MCP server or skill safe?" | [Auditing your AI tooling](commands/agents.md) |
 | "Is this MCP server or skill safe to install?" | [Check an MCP server or skill before you install it](use-cases/check-mcp-server.md) |
+| "Can Claude check my app without another program?" | [The Claude plugin](claude-plugin.md) |
 | "Can my coding agent run it for me?" | [Penthera as an Agent Skill](commands/skill.md) |
 | "Can my agent call it as a tool?" | [Penthera as an MCP server](commands/mcp.md) |
 | "I let an agent work on my code. What should I check?" | [Running AI agents safely](agents-safely.md) |

@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-const PLUGIN = join(import.meta.dirname, "..", "plugin");
+const PLUGIN = join(import.meta.dirname, "..", "plugin-cli");
 const read = (f) => JSON.parse(readFileSync(join(PLUGIN, f), "utf8"));
 
 // Claude Code reads .claude-plugin/plugin.json. GitHub Copilot and Codex read the
