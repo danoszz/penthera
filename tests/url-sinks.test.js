@@ -124,6 +124,7 @@ describe("a check on the address", () => {
     ["both parts checked", "ssrf some", POST("const { a, b } = await req.json();\nif (!isAllowed(a) || !isAllowed(b)) return bad();\nawait fetch(`https://${a}${b}`);")],
     ["a checked choice and one that is not", "ssrf none", POST("const { a, b } = await req.json();\nif (!isAllowed(a)) return bad();\nawait fetch(a || b);")],
     ["a check on the whole", "ssrf some", POST("const { a, b } = await req.json();\nconst url = `https://${a}${b}`;\nif (!isAllowed(url)) return bad();\nawait fetch(url);")],
+    ["every one of a list checked", "ssrf some", POST("const { urls } = await req.json();\nif (!urls.every(isAllowed)) return bad();\nfor (const u of urls) await fetch(u);")],
     ["an address that is only completed", "ssrf none", POST("let { url } = await req.json();\nif (url.startsWith('/')) url = base + url;\nawait fetch(url);")],
     ["a test that it is there", "ssrf none", POST("const { url } = await req.json();\nassert(url, 'url is required');\nassertString(url);\nawait fetch(url);")],
     ["an assertion that compares", "ssrf some", POST("const { url } = await req.json();\nassert(isAllowed(url), 'no');\nawait fetch(url);")],
