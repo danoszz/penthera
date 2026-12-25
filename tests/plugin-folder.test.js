@@ -75,7 +75,10 @@ describe("plugin/ folder", () => {
   });
 
   it("has a square PNG icon between 512 and 2048 px", () => {
-    const png = readFileSync(join(PLUGIN, ".claude-plugin/icon.png"));
+    // The directory's listing shows only the icon that plugin.json names.
+    const { icon } = JSON.parse(readFileSync(join(PLUGIN, ".claude-plugin/plugin.json"), "utf-8"));
+    expect(icon).toBe("./.claude-plugin/icon.png");
+    const png = readFileSync(join(PLUGIN, icon));
     expect(png.subarray(1, 4).toString()).toBe("PNG");
     const w = png.readUInt32BE(16), h = png.readUInt32BE(20);
     expect(w).toBe(h);

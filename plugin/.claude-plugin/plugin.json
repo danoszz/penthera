@@ -6,6 +6,7 @@
     "name": "Daan van der Zwaag",
     "url": "https://github.com/danoszz"
   },
+  "icon": "./.claude-plugin/icon.png",
   "homepage": "https://penthera.org",
   "repository": "https://github.com/danoszz/penthera",
   "documentationUrl": "https://docs.penthera.org",
