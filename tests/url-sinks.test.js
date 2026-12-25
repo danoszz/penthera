@@ -1,0 +1,116 @@
+/**
+ * Who chooses the host: `ssrf` and `open-redirect` (lib/whitebox/url-sinks.js).
+ * The safe half matters as much as the other: most redirects in an app are fine.
+ */
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { findSinks, scanCodeSinks } from "../lib/whitebox/code-sinks.js";
+
+const read = (src) => {
+  const cut = [];
+  const hits = findSinks(src, { compact: true, onIncomplete: (x) => cut.push(x) }).filter((h) => /^(?:ssrf|open-redirect)$/.test(h.pattern));
+  return { cut, seen: [...new Set(hits.map((h) => `${h.pattern} ${h.checked}`))].join(", ") };
+};
+const POST = (body) => `export async function POST(req) {\n${body}\n}`;
+const EXPRESS = (body) => `app.get("/x", async (req, res) => {\n${body}\n});`;
+
+describe("an address the visitor chooses", () => {
+  it.each([
+    ["a field of the body", "ssrf none", POST("const { url } = await req.json(); await fetch(url);")],
+    ["an Express query", "ssrf none", EXPRESS("const r = await axios.get(req.query.url);")],
+    ["searchParams from the request URL", "ssrf none", "export async function GET(request) { const { searchParams } = new URL(request.url); const t = searchParams.get('url'); return fetch(t); }"],
+    ["a helper in the same file", "ssrf none", `async function load(u) { return fetch(u); }\n${POST("const b = await req.json(); return load(b.url);")}`],
+    ["only the host", "ssrf none", EXPRESS("http.get('http://' + req.body.host + '/x', cb);")],
+    ["an options object", "ssrf none", EXPRESS("axios({ method: 'get', url: req.body.link });")],
+    ["a schema's result", "ssrf none", `const s = z.object({ url: z.string().url() });\n${POST("const { url } = s.parse(await req.json()); await fetch(`${url}/x`);")}`],
+    ["a headless browser", "ssrf none", POST("const b = await req.json(); await page.goto(new URL(b.url).toString());")],
+    ["a Hono query", "ssrf none", "app.get('/p', async (c) => { const u = c.req.query('url'); return fetch(u); });"],
+    ["a test for http only", "ssrf none", POST("const { url } = await req.json();\nif (!/^https?:\\/\\//i.test(url)) return bad();\nawait fetch(url);")],
+    ["a query with a default", "open-redirect none", EXPRESS("res.redirect(req.query.to || '/');")],
+    ["a status first", "open-redirect none", EXPRESS("res.redirect(302, req.query.to);")],
+    ["one slash in front, which //host gets past", "open-redirect none", EXPRESS("res.redirect('/' + req.query.to);")],
+    ["the origin with no slash after it", "open-redirect none", "export async function GET(request) { const { searchParams, origin } = new URL(request.url); const next = searchParams.get('next') ?? '/'; return NextResponse.redirect(`${origin}${next}`); }"],
+    ["new URL with a base, which an absolute URL replaces", "open-redirect none", "export async function GET(request) { const next = request.nextUrl.searchParams.get('next') || '/'; return NextResponse.redirect(new URL(next, request.url)); }"],
+    ["a page's searchParams", "open-redirect none", "export default async function Page({ searchParams }) { const { next } = await searchParams; redirect(next); }"],
+    ["a SvelteKit action", "open-redirect none", "export const actions = { default: async ({ url }) => { const next = url.searchParams.get('to') ?? '/app'; redirect(303, next); } };"],
+    ["a Location header", "open-redirect none", EXPRESS("res.setHeader('Location', req.query.u); res.end();")],
+    ["a Location in an object", "open-redirect none", "export async function GET(req) { const u = req.nextUrl.searchParams.get('u'); return new Response(null, { status: 302, headers: { Location: u } }); }"],
+    ["a Server Action's form", "open-redirect none", "'use server';\nexport async function go(formData) { const to = formData.get('to') as string; redirect(to); }"],
+    ["a later assignment", "open-redirect none", EXPRESS("let to = '/';\nif (req.query.to) { to = req.query.to; }\nres.redirect(to);")],
+  ])("reports %s", (_, want, src) => expect(read(src)).toEqual({ cut: [], seen: want }));
+});
+
+describe("an address the file sets", () => {
+  it.each([
+    ["a fixed host", POST("const { id } = await req.json(); await fetch(`https://api.x.com/v1/${id}`); await fetch('https://api.x.com/v1/' + id);")],
+    ["a host from the environment", POST("const { id } = await req.json(); await fetch(`${process.env.API}/v1/${id}`);")],
+    ["request data in the body only", POST("const b = await req.json(); await fetch('https://api.x.com', { method: 'POST', body: JSON.stringify(b) });")],
+    ["a lookup in a list", POST("const { name } = await req.json(); await fetch(TARGETS[name]);")],
+    ["a checkout session's own URL", POST("const b = await req.json(); const s = await stripe.checkout.sessions.create({ price: b.price }); return NextResponse.redirect(s.url);")],
+    ["a query added to a fixed URL", "export async function GET(req) { const u = new URL('https://api.x.com/q'); u.searchParams.set('q', req.nextUrl.searchParams.get('q')); return fetch(u); }"],
+    ["the same name in another function", `${POST("const { url } = await req.json(); save(url);")}\nexport async function b() { const url = 'https://x.com/a'; await fetch(url); }`],
+    ["middleware's own login page", "export function middleware(request) { const url = request.nextUrl.clone(); url.pathname = '/login'; return NextResponse.redirect(url); }\nexport const b = (request) => NextResponse.redirect(new URL('/login', request.url));"],
+    ["a path on this site", EXPRESS("res.redirect('/user/' + req.params.id); res.redirect(`/user/${req.params.id}?a=1`);")],
+    ["a choice between fixed pages", EXPRESS("res.redirect(req.query.next === '/a' ? '/a' : '/b');")],
+    ["a value encoded into a query", EXPRESS("res.redirect(`/login?to=${encodeURIComponent(req.query.x)}`);")],
+    ["a client component", "'use client';\nexport default function P() { const u = searchParams.get('u'); fetch(u); }"],
+  ])("says nothing about %s", (_, src) => expect(read(src)).toEqual({ cut: [], seen: "" }));
+});
+
+describe("a check on the address", () => {
+  const HOSTS = 'const HOSTS = new Set(["a.com", "b.com"]);\n';
+  it.each([
+    ["a function it can't read", "ssrf some", POST("const { url } = await req.json();\nawait assertPublicUrl(url);\nawait fetch(url);")],
+    ["a list it can't see", "ssrf some", POST("const { url } = await req.json();\nif (!ALLOWED.includes(new URL(url).hostname)) return bad();\nawait fetch(url);")],
+    ["startsWith('/') alone, which //host passes", "open-redirect some", EXPRESS("const next = req.query.next;\nres.redirect(next.startsWith('/') ? next : '/');")],
+    ["a fixed list of hosts", "ssrf strong", HOSTS + POST("const { u } = await req.json();\nconst url = new URL(u);\nif (!HOSTS.has(url.hostname)) {\n  return bad();\n}\nawait fetch(url);")],
+    ["one slash and not two", "open-redirect strong", EXPRESS("const next = String(req.query.next);\nconst ok = next.startsWith('/') && !next.startsWith('//');\nres.redirect(ok ? next : '/');")],
+    ["a result nobody reads", "open-redirect some", EXPRESS("const next = String(req.query.next);\nconst ok = next.startsWith('/') && !next.startsWith('//');\nres.redirect(next);")],
+    ["a write after the check", "ssrf some", HOSTS + POST("const { u, v } = await req.json();\nlet url = new URL(u);\nif (!HOSTS.has(url.hostname)) return bad();\nurl = new URL(v);\nawait fetch(url);")],
+    ["a check after the fetch", "ssrf none", POST("const { url } = await req.json();\nawait fetch(url);\nif (!isAllowed(url)) return bad();")],
+    ["a check of the body, not the address", "ssrf none", POST("const body = await req.json();\nif (!validate(body)) return bad();\nawait fetch(body.url);")],
+    ["a check in another handler", "ssrf none", `${POST("const { url } = await req.json();\nif (!isAllowed(url)) return bad();\nsave(url);")}\nexport async function PUT(req) {\nconst { url } = await req.json();\nawait fetch(url);\n}`],
+  ])("grades %s", (_, want, src) => expect(read(src).seen).toBe(want));
+});
+
+describe("the finding", () => {
+  let dir;
+  beforeEach(() => { dir = mkdtempSync(join(tmpdir(), "penthera-url-")); });
+  afterEach(() => rmSync(dir, { recursive: true, force: true }));
+  const scan = (src) => { writeFileSync(join(dir, "a.js"), src); return scanCodeSinks(dir); };
+
+  it("is high for a fetch and medium for a redirect, one level lower behind a check, a note behind a strong one", () => {
+    const of = (src) => { const [f, ...more] = scan(src); expect(more).toEqual([]); return [f.severity, f.confidence, f.pattern, f.file, f.line]; };
+    expect(of(EXPRESS("await fetch(req.query.u);"))).toEqual(["high", "likely", "ssrf", "a.js", 2]);
+    expect(of(EXPRESS("const u = req.query.u;\nif (!isAllowed(u)) return;\nawait fetch(u);"))).toEqual(["medium", "potential", "ssrf", "a.js", 4]);
+    expect(of(EXPRESS("res.redirect(req.query.u);"))).toEqual(["medium", "likely", "open-redirect", "a.js", 2]);
+    expect(of(EXPRESS("const n = req.query.n;\nres.redirect(n.startsWith('/') && !n.startsWith('//') ? n : '/');"))).toEqual(["info", "potential", "open-redirect", "a.js", 3]);
+  });
+
+  it("takes the worst address in the file, however many checked ones come first", () => {
+    const safe = "app.get('/s', (req, res) => {\nconst n = req.query.n;\nres.redirect(n.startsWith('/') && !n.startsWith('//') ? n : '/');\n});\n";
+    const [f] = scan(safe.repeat(40) + EXPRESS("res.redirect(req.query.u);"));
+    expect([f.severity, f.line]).toEqual(["medium", 162]);
+  });
+});
+
+describe("a file written to slow it down", () => {
+  const N = 60_000;
+  const sink = `\n${EXPRESS("await fetch(req.query.u);")}\n`;
+  it.each([
+    ["nested calls", "fetch(".repeat(N / 6)],
+    ["joined text", `fetch(${"a+".repeat(N / 2)}req.query.u);`],
+    ["a long template", `fetch(\`${"${a}".repeat(N / 4)}\`);`],
+    ["nested templates", `fetch(${"`${".repeat(N / 6)}x${"}`".repeat(N / 6)});`],
+    ["a chain of names", `${Array.from({ length: N / 16 }, (_, i) => `let a${i + 1}=a${i};`).join("\n")}\nfetch(a${N / 16});`],
+    ["one name bound many times", `${"let x=x.host;".repeat(N / 13)}fetch(x);`],
+    ["many sinks and checks", `let x=req.query.u;\n${"if(!ok(x))return;\nfetch(x);\n".repeat(N / 28)}`],
+  ])("reads %s in time, and still says what it found or that it stopped", (_, text) => {
+    const t = performance.now();
+    const { cut, seen } = read(text + sink);
+    expect(performance.now() - t).toBeLessThan(5000);
+    expect(seen.includes("ssrf") || cut.length > 0).toBe(true);
+  });
+});

@@ -212,6 +212,14 @@ const CODE_PATTERNS = {
     why: "If a visitor's input reaches this path, they can read or write files outside the folder you meant.",
     act: "Resolve the path against a fixed folder and check it stays inside, or map names to files with an allowlist.",
   },
+  ssrf: {
+    why: "A visitor can make your server fetch an address of their choice, such as an internal service or your cloud's metadata address.",
+    act: "Compare the hostname with a fixed list before the fetch, and set redirect: \"error\".",
+  },
+  "open-redirect": {
+    why: "A link that starts at your site can send your user on to a fake login page.",
+    act: "Accept only a path on your own site, starting with one \"/\", or a page from a fixed list.",
+  },
   deserialization: {
     why: "If a visitor's data reaches this loader, it can build objects that run code on your server.",
     act: "Load untrusted data with json or yaml.safe_load, never with pickle, marshal or an unsafe yaml.load.",

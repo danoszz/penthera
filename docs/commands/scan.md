@@ -527,7 +527,25 @@ a whole operand: `decodeURIComponent(m[1])`, `m[1].replace(…)` or a write to `
 finding. For SQL only fixed
 values and numbers narrow: a character class inside quotes and escape helpers such as pg's
 `escapeLiteral` do not, since quoting rules differ by driver. Not followed: query builders' own `where(` text, `db?.query(`,
-inline `require("fs").readFile(`, SSRF and open redirects (no rule yet).
+inline `require("fs").readFile(`.
+
+Two rules ask who chooses the host of an address, in JavaScript and TypeScript. `ssrf in
+<file>` (high): the server fetches an address from the request, with `fetch`, axios, got, ky,
+needle, superagent, undici, `http.get`, `https.request` or a headless browser's `page.goto`.
+`open-redirect in <file>` (medium): `redirect(`, `res.redirect(`, `NextResponse.redirect(` or a
+`Location` header takes it. An address with a fixed host is fine: `https://api.example.com/${id}`,
+`/invoices/${id}`, `${API_URL}/v1/${id}`. A check on the address never drops the finding:
+
+| The check in the file | What you get |
+|---|---|
+| None | The finding, `likely` |
+| One Penthera can't judge (`isAllowed(url)`), or a weak one (only `startsWith("/")`) | One level lower, `potential` |
+| The hostname looked up in a fixed list, or a path that starts with one `/` and not two | An info note |
+
+A test for `http://` or `https://` alone is no check. Not followed: an address through a function
+in another file, one read back from a database, a library's own return value (so a checkout
+session's `url` is not reported), cookies and headers, redirects in browser code
+(`window.location`), and Python.
 
 Python files (`.py`) are read by the same check, outside `venv`, `.venv`, `site-packages`,
 `__pycache__`, `.tox` and test files (`test_*.py`, `*_test.py`, `conftest.py`). Request data is
