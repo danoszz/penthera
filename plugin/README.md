@@ -18,7 +18,7 @@ read-only MCP tools, which you add yourself:
 1. Install the Penthera CLI yourself, once. It needs Node.js 22 or later:
 
    ```bash
-   npm install -g penthera@2.6.0
+   npm install -g penthera@2.6.1
    ```
 
 2. Add the plugin in Claude Code:

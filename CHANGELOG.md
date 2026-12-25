@@ -4,6 +4,68 @@ All notable changes to Penthera are documented here. Versioning follows [SemVer]
 
 ## [Unreleased]
 
+## [2.6.1] - 2026-12-25
+
+2.6.1 stops a URL scan from sending delete or overwrite requests to the app it checks. Please upgrade.
+
+- **If you scanned an app that publishes an OpenAPI file,** look at its records with the ids 1, 2,
+  999, 0 and admin. Versions up to 2.6.0 could send `DELETE`, `PUT` or `PATCH` to them.
+- **Upgrade before you scan a site again.** Scans of code, packages and AI tool setup were not affected.
+- **If you pin the GitHub Action,** move the pin when you scan a URL with it.
+
+### Security
+
+- **A URL scan could delete or overwrite data in the app it checked.** If the app published an
+  OpenAPI file that lists `DELETE`, `PUT` or `PATCH` on a route with an id, the access check
+  sent those requests with the ids 1, 2, 999, 0 and admin. It happened in every profile,
+  with your sign-in token if you gave one, in every version up to 2.6.0. The check now sends
+  only `GET`. A second limit in the HTTP client refuses `PUT`, `PATCH` and `DELETE` in every scan
+  except `--adaptive` and templates you bring, and in a default scan every `POST` except one
+  invalid login and one GraphQL schema query. If you scanned an app with such a file, check
+  its records with those ids.
+- **A default URL scan leaves routes that name an action alone**, such as `/api/cron/cleanup` or
+  `/users/{id}/delete`: some apps act on a plain visit. It doesn't guess such addresses, doesn't
+  visit the ones in the app's OpenAPI file, `robots.txt`, its own scripts or, with `--recon`,
+  public archives, and tries no parameters such as `action` or `delete`. The report counts the
+  routes it left out and names up to five; the JSON report lists up to 50. A finding in an older
+  report counts as not checked again, and not as resolved, when this run left out its route or
+  parameter. It goes by the name, and it follows the redirects your app sends, so prefer a
+  staging copy.
+- An OpenAPI file with an empty method entry, or a summary that isn't text, no longer stops the scan.
+
+### Changed
+
+- **The Claude plugin and the skill no longer download Penthera for you.** You install
+  the CLI once with `npm install -g penthera@<version>`, and Claude uses that one.
+  Before, the skill told Claude to fetch it through npx when it was missing. Anthropic's
+  plugin directory holds plugins that run a downloaded package.
+
+### Docs
+
+- **"OK, but how do I know Penthera itself is safe and not malware?"** The README
+  now answers with five checks you can run in about five minutes, and says what
+  they don't prove. The trust page adds two more: compare the package with the
+  source on GitHub, and list the signed rule packs.
+- **The privacy page is more exact.** A command-line scan writes a report only
+  when you ask for one. The page also names three more opt-in commands that use the
+  network: `penthera install`, `--suppliers` and `--giants-online`.
+- **The Action examples, the Vercel workflow and `penthera init` pin 2.6.0.** The
+  builder guide now names `mode: all`, which checks code, packages and AI tool
+  setup in one Action run. `penthera init` writes the 2.6.0 Action from the next
+  release on.
+- **The Claude plugin and the skill now name every host a scan can contact.**
+  They said a URL scan contacts only that URL. By default it also looks up DNS
+  records, downloads the public Retire.js list and may fetch scripts the page
+  loads from other hosts. `--offline` skips those. The privacy page was already
+  right.
+- **The Claude plugin no longer holds a command that adds the MCP server.** It
+  links to the MCP docs, which have the command for each agent.
+- **The plugin and the skill say more about what Penthera sends.** A default URL scan sends
+  one invalid login and one GraphQL query, so we no longer call it passive there. The git hook
+  downloads the same Penthera version if the installed one is gone. `--ai` and `--fix-model`
+  reach ollama.com when you pick an Ollama cloud model. The text also names what `--machine`,
+  `--home`, `--online` and `penthera install` read or send. The privacy page now says the same.
+
 ## [2.6.0] - 2026-12-25
 
 2.6.0 checks your whole project in one run, and a run that passes names what it did not check.

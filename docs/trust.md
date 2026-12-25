@@ -35,8 +35,8 @@ These two go further.
 **Is the package the same code as on GitHub?** In an empty folder:
 
 ```bash
-git clone --depth 1 --branch v2.6.0 https://github.com/danoszz/penthera.git source
-npm install penthera@2.6.0
+git clone --depth 1 --branch v2.6.1 https://github.com/danoszz/penthera.git source
+npm install penthera@2.6.1
 diff -r node_modules/penthera source | grep -v "^Only in source"
 ```
 
@@ -44,11 +44,11 @@ A good result prints nothing after the install: every file in the package is
 identical to the one in the repository. The repository also holds tests and docs
 that the package leaves out.
 
-**Are the detection rules signed?** Run `npx penthera@2.6.0 rules list`. It lists
+**Are the detection rules signed?** Run `npx penthera@2.6.1 rules list`. It lists
 every bundled rule pack and the key that signed it. A pack whose signature does
 not verify is refused unless you pass `--allow-unsigned-rules`.
 
-These checks cover version 2.6.0 only. They show where the code came from, not
+These checks cover version 2.6.1 only. They show where the code came from, not
 that it has no bugs. No outside company has audited Penthera.
 
 ## Checked in public

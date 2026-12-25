@@ -12,15 +12,15 @@ and payments by hand. Penthera finds known kinds of mistakes with written
 rules. It does not prove the app is secure.
 
 ```bash
-npx penthera@2.6.0 --repo .
+npx penthera@2.6.1 --repo .
 ```
 
 ```bash
-npx penthera@2.6.0 deps
+npx penthera@2.6.1 deps
 ```
 
 ```bash
-npx penthera@2.6.0 agents .
+npx penthera@2.6.1 agents .
 ```
 
 You need Node.js 22 or later. There is no account, and these three commands
@@ -32,13 +32,13 @@ the same commands work for other JavaScript and TypeScript projects, and
 
 | # | Check | Command | What it does not check |
 |---|---|---|---|
-| 1 | **No secret keys in the code or the browser.** API keys, AI provider keys and database URLs in files, and server secrets behind a `NEXT_PUBLIC_` name | `npx penthera@2.6.0 --repo .` | A key split across strings or built at run time. A key that is only in your Vercel settings is not in the repo, so it is not read |
+| 1 | **No secret keys in the code or the browser.** API keys, AI provider keys and database URLs in files, and server secrets behind a `NEXT_PUBLIC_` name | `npx penthera@2.6.1 --repo .` | A key split across strings or built at run time. A key that is only in your Vercel settings is not in the repo, so it is not read |
 | 2 | **The database is closed by default.** Every Supabase table has row-level security and a policy that names who may read it | The same scan. See [Is my Supabase app secure?](supabase-app-security.md) | Your live database, and whether a policy's condition is right |
 | 3 | **Server code checks who is calling.** Server Actions that write data, webhooks that verify a signature, amounts and roles that come from the server | The same scan | A check in a helper it does not know by name. These findings are leads to confirm, marked `potential` |
 | 4 | **The framework has no published bug.** Your Next.js or React version against known advisories | The same scan | Advisories newer than your Penthera version. Rules ship in releases |
-| 5 | **Packages do only what you expect.** Install scripts, network and shell use, lookalike names, known-malicious versions | `npx penthera@2.6.0 deps` | Known vulnerabilities (CVEs). Run `npm audit` too |
-| 6 | **Your AI tools are not a way in.** MCP servers, skills, hooks and permissions in the project | `npx penthera@2.6.0 agents .` | What an MCP server does once it runs. Servers are not started |
-| 7 | **The live site sends the right signals.** HTTPS, security headers, cookie flags, CORS, files left public | `npx penthera@2.6.0 https://your-app.com` | Anything behind login, unless you pass a session with `--auth-cookie` |
+| 5 | **Packages do only what you expect.** Install scripts, network and shell use, lookalike names, known-malicious versions | `npx penthera@2.6.1 deps` | Known vulnerabilities (CVEs). Run `npm audit` too |
+| 6 | **Your AI tools are not a way in.** MCP servers, skills, hooks and permissions in the project | `npx penthera@2.6.1 agents .` | What an MCP server does once it runs. Servers are not started |
+| 7 | **The live site sends the right signals.** HTTPS, security headers, cookie flags, CORS, files left public | `npx penthera@2.6.1 https://your-app.com` | Anything behind login, unless you pass a session with `--auth-cookie` |
 
 Step 7 contacts your site, so use your own domain. The default scan sends no
 attack payloads. For a Vercel preview behind Deployment Protection, see
@@ -85,7 +85,7 @@ access rules or payments are right.
 
 ## Keep it checked
 
-- `npx penthera@2.6.0 hook install` adds a pre-commit hook for staged secrets,
+- `npx penthera@2.6.1 hook install` adds a pre-commit hook for staged secrets,
   agent config and lockfile changes. See [the pre-commit hook](../commands/hook.md).
 - `penthera diff` in CI reports only what a branch added, against main. See
   [Only what this branch added](../commands/diff.md) and
