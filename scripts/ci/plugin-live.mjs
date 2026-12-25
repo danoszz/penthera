@@ -17,8 +17,8 @@ import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 const BRANCH = "plugin-claude-live";
-// The plugin is skill-only: the skill runs `npx -y penthera@<pin>`, so its pin is
-// the version the plugin runs. (Until 2.3.2 the plugin also had a .mcp.json with
+// The plugin is skill-only: the skill asks the user to install `penthera@<pin>`, so
+// its pin is the version the plugin expects. (Until 2.3.2 the plugin also had a .mcp.json with
 // the same pin; Anthropic's directory refuses local MCP servers from unverified
 // publishers, so it was removed. Every earlier commit's skill carries that pin too.)
 const SKILL = "plugin/skills/penthera/SKILL.md";
