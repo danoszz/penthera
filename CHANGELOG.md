@@ -4,7 +4,7 @@ All notable changes to Penthera are documented here. Versioning follows [SemVer]
 
 ## [Unreleased]
 
-## [2.6.0] - 2026-12-24
+## [2.6.0] - 2026-12-25
 
 2.6.0 checks your whole project in one run, and a run that passes names what it did not check.
 
