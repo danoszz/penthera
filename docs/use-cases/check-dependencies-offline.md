@@ -13,20 +13,20 @@ network request. It does not look up known vulnerabilities (CVEs), so run
 `npm audit` as well.
 
 ```bash
-npx penthera@2.5.0 deps
+npx penthera@2.6.0 deps
 ```
 
 To see only what a branch changed, compare with the lockfile on main:
 
 ```bash
-npx penthera@2.5.0 deps --base origin/main
+npx penthera@2.6.0 deps --base origin/main
 ```
 
 To check a package before it is installed (this one contacts your npm
 registry, and runs no package code):
 
 ```bash
-npx penthera@2.5.0 install left-pad --dry-run
+npx penthera@2.6.0 install left-pad --dry-run
 ```
 
 ## What it checks

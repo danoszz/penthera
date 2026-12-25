@@ -153,19 +153,23 @@ describe("the stage parser on its own", () => {
       const time = (t) => { let hit; const ms = cpuMs(() => { hit = findExecPatterns(t).length; }, { runs: 3 }); return [ms, hit]; };
       const out = [];
       for (const [u, tail] of [["-S", "bash"], ["-S ", "bash"], ["--split-string=", "bash"], ["--split-string ", "bash"], ["-iS", "bash"], ["-S'", "bash"]]) {
-        // Both sizes sit past a one-time step V8 shows between 50k and 100k repeats of a
-        // long unit (measured 9 Dec: 32 ms at 50k, 90 at 100k, 192 at 200k, 420 at 400k), so
-        // the ratio reads the growth itself: about 4.7x when linear, 16x when quadratic.
+        // V8 has a one-time step for a long unit, somewhere from 50k repeats up, and where it
+        // falls differs per machine (24 Dec, CI: 34 ms at 100k, 367 at 400k). Three sizes, each
+        // twice the last, so one doubling is always free of the step.
         const [small] = time("curl x | env " + u.repeat(100000) + tail);
+        const [mid] = time("curl x | env " + u.repeat(200000) + tail);
         const [big, hit] = time("curl x | env " + u.repeat(400000) + tail);
-        out.push({ u, small, big, hit });
+        out.push({ u, small, mid, big, hit });
       }
       console.log(JSON.stringify(out));`], { encoding: "utf-8", timeout: 120_000 });
     expect(r.status, r.stderr || "timed out").toBe(0);
+    const growsLinearly = ({ small, mid, big }) => big < 300 || Math.min(mid / small, big / mid) < 3;
+    expect(growsLinearly({ small: 34, mid: 170, big: 367 })).toBe(true); // the CI step
+    expect(growsLinearly({ small: 25, mid: 100, big: 400 })).toBe(false); // quadratic
     for (const c of JSON.parse(r.stdout)) {
       expect(c.big, c.u).toBeLessThan(3000);
-      // Linear grows about 4x from n to 4n; quadratic about 16x. The fastest of 3 runs keeps a noisy small run out.
-      expect(c.big, c.u).toBeLessThan(Math.max(10 * c.small, 300));
+      // Per doubling, linear grows about 2x and quadratic about 4x, on both doublings.
+      expect(growsLinearly(c), JSON.stringify(c)).toBe(true);
     }
     expect(caughtByParser("| env " + "-S".repeat(10) + "bash")).toBe(true);
     expect(caughtByParser("| env " + "--split-string=".repeat(10) + "bash")).toBe(true);
