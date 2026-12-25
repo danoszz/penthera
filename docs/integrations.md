@@ -125,7 +125,7 @@ These run in the browser and only accept MCP servers by URL. Penthera's server r
 | **Replit** | the deployed URL into penthera.org | in the Shell: `npx penthera@2.6.0 --repo .` (needs Node.js 22 or later) |
 | **v0** | the **production** URL into penthera.org (preview links can sit behind a Vercel login) | connect GitHub and add the [Action](commands/action.md) to the pull requests v0 opens |
 
-Once the code is on GitHub, the Action checks every pull request: dependencies with `mode: deps`, AI-tool config with `mode: agents`. To scan the code, add a `npx penthera@2.6.0 --repo .` step. See [the Action](commands/action.md) and [a ready workflow](https://github.com/danoszz/penthera/blob/main/docs/examples/pr-dependency-review.yml).
+Once the code is on GitHub, the Action checks every pull request: your code, packages and AI tool setup with `mode: all`, or one part with `mode: deps` or `mode: agents`. See [the Action](commands/action.md) and [a ready workflow](https://github.com/danoszz/penthera/blob/main/docs/examples/pr-dependency-review.yml).
 
 After the GitHub sync, one file checks the agent config (skills, MCP servers, hooks) on every pull request and reports to Code scanning: copy [`github-actions-agents.yml`](https://github.com/danoszz/penthera/blob/main/docs/examples/github-actions-agents.yml) into `.github/workflows/`, or let `penthera init` write it.
 

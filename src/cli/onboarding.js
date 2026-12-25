@@ -267,7 +267,7 @@ export async function runScanWizard() {
  * The Action pin, by commit SHA: the newest tagged release (the one before, while a
  * release is prepared). Update after tagging: git rev-parse vX.Y.Z^{commit}.
  */
-export const ACTION_PIN = Object.freeze({ tag: "v2.5.0", sha: "ae386f61cbd2f46de4c3289775bad4173bc8708d" });
+export const ACTION_PIN = Object.freeze({ tag: "v2.6.0", sha: "43229615948f98205f5ec1ad87395918ca0df713" });
 /** The agents workflow runs this version with npx. */
 const RUNNING_VERSION = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf-8")).version;
 

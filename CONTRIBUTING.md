@@ -67,8 +67,8 @@ tests what npm users get, on every PR and push to `main`:
   checks live in `scripts/ci/smoke-installed.mjs`.
 - **Upgrade.** The last release (`FROM_VERSION`) from npm writes `~/.penthera` state (a
   `--memory` scan, `ui --demo`), then the tarball is installed over it and must
-  verify and extend the same memory chain. Move `FROM_VERSION` to the latest
-  release after each release.
+  verify and extend the same memory chain. `scripts/ci/upgrade-from.mjs`
+  picks the version, so nothing moves by hand.
 - **Docs as tests.** `scripts/docs-commands.mjs` reads every command in
   `README.md`, `docs/**/*.md` and `skills/penthera/SKILL.md`, checks each
   subcommand and flag against `--help`, and runs the offline-safe ones on the
@@ -354,7 +354,7 @@ quality from depending on anyone's free evenings.
   go into that release; features wait for the next one.
 - **No version bump or tag without the maintainer's go.**
 
-**Now:** 2.2.0 is on `latest` since 2026-11-01. See the [roadmap](ROADMAP.md#now-220)
+**Now:** 2.6.0 is on `latest` since 2026-12-25. See the [changelog](CHANGELOG.md)
 for what is in it.
 
 Between releases:
@@ -433,8 +433,7 @@ live once a maintainer approves it with 2FA. **Do not run `npm publish` locally.
    `llms-install.md`, the action SHA in `docs/commands/action.md` and
    `docs/examples/`, and the
    [Building in public](README.md#building-in-public) table. `ACTION_PIN` in
-   `src/cli/onboarding.js` stays on the release before `package.json`'s version,
-   so it moves in the next release. Move
-   `FROM_VERSION` in `.github/workflows/install-matrix.yml` to the new release.
+   `src/cli/onboarding.js` moves in the same pull request; a test ties it to
+   `docs/examples/pr-dependency-review.yml`.
 8. Optional: `npm run package:skill` and attach the zip to the release for
    Claude.ai uploads.
