@@ -162,8 +162,8 @@ flowchart LR
     style OPT fill:none,stroke:#0000ed,stroke-width:2px,stroke-dasharray:6 4
 ```
 
-- The default URL scan sends no attack payloads: `GET` and `OPTIONS`, plus one
-  `POST /api/login` with invalid credentials. `--profile quick` sends no login
+- The default URL scan sends no attack payloads: `GET` and `OPTIONS`, one
+  GraphQL schema query, and one `POST /api/login` with invalid credentials. `--profile quick` sends no login
   request. See [Non-destructive by default](#non-destructive-by-default).
 - `--deep`, `--fuzz` and `--adaptive` need a confirmation bound to the
   hostname, or `--confirm-target <host>` in CI, and run at 10 requests per
@@ -622,10 +622,24 @@ fool a naive scanner. Writing it exposed one real flaw in the decoy itself: a
 ## Non-destructive by default
 
 The `quick` and `standard` profiles send only requests a normal browser or API
-client would send: `GET` and `OPTIONS`, plus, in `standard`, one `POST
-/api/login` with invalid credentials and no payload (`quick` sends no login
-request). They do not send attack payloads, create or modify data, or exploit
-anything they find.
+client would send: `GET` and `OPTIONS`, one `POST` to `/graphql` that asks for
+the schema, and, in `standard`, one `POST /api/login` with invalid credentials
+and no payload (`quick` sends no login request). They do not send attack
+payloads or exploit anything they find.
+
+The HTTP client enforces this for every check (`src/utils/http.js`): a default
+scan refuses any other `POST` and every `PUT`, `PATCH` and `DELETE`. Some apps
+also act on a plain `GET`, such as a cron job. So a default scan doesn't guess
+addresses with an action in their name (`src/utils/action-path.js`), doesn't
+visit the ones listed in the app's OpenAPI file or `robots.txt`, and names
+those in the report. This goes by the name and it isn't a wall: an app that
+changes data on a `GET` with another name still does so when the scan visits
+it, the address you give is always visited, and a redirect your app sends is
+followed as a browser would. `--deep`, `--fuzz` and `--adaptive` do visit such
+routes. Prefer a
+staging copy. Up to 2.6.0 the scan didn't have this limit, and it sent the
+`PUT`, `PATCH` and `DELETE` requests an app's OpenAPI file listed on routes
+with an id.
 
 Payload-based testing (`--deep`, `--fuzz`, `--adaptive`, `--all`, or
 `--profile deep`) is opt-in, and it does not start without a confirmation

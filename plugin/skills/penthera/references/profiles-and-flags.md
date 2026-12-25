@@ -5,7 +5,7 @@
 | Profile | Flag | Duration | What runs |
 |---------|------|----------|-----------|
 | **quick** | `--profile quick` | ~10s | Headers, OpenAPI, auth checks with no login POSTs; skips Retire.js and param discovery |
-| **standard** | `--profile standard` | default | Full scan that only reads: TLS, fingerprint, discovery, templates, CORS, cookies, Retire.js, param discovery, OpenAPI/auth (one `POST /api/login` with invalid credentials; no attack payloads) |
+| **standard** | `--profile standard` | default | Full scan without attack payloads: TLS, fingerprint, discovery, templates, CORS, cookies, Retire.js, param discovery, OpenAPI/auth (one `POST /api/login` with invalid credentials; no attack payloads) |
 | **deep** | `--profile deep` | longest | recon + injection probes + API fuzzing + a login rate-limit burst and SQL error check (requires authorization confirmation) |
 
 ## Individual mode flags

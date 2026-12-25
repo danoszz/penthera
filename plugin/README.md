@@ -54,8 +54,12 @@ the findings, as it reads any command output.
 
 A scan of a live URL uses the network. Scan only a URL you are allowed to test:
 
-- By default it only reads. It does look for common paths, and sends one invalid login to
-  `/api/login` and one GraphQL schema query. `--profile quick` skips the login.
+- By default it sends no attack payloads. It does look for common paths, and sends one invalid
+  login to `/api/login` and one GraphQL schema query. `--profile quick` skips the login.
+- From 2.6.1 it doesn't send `DELETE`, `PUT` or `PATCH` by default, and leaves alone the
+  routes in the app's OpenAPI file that name an action, such as `/cron` or `/delete`.
+  Versions up to 2.6.0 could send them. An app that changes data on a plain visit to
+  another address still does so: prefer a staging copy.
 - By default it contacts that URL, looks up its mail records in DNS, downloads the
   public Retire.js list from GitHub or jsDelivr, and may fetch the scripts your
   page loads from other hosts, and from hosts those redirect to. `--offline` turns those

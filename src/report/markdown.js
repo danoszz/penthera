@@ -13,6 +13,7 @@ import { referencesFor, formatSourcesMarkdown } from "../../lib/references.js";
 import { formatDepsMarkdown } from "../../lib/deps/report.js";
 import { REASONS } from "../../lib/coverage.js";
 import { exitNote } from "./exit.js";
+import { leftOutLine } from "./reach.js";
 import { mdInline } from "./md-escape.js";
 import { footerLines } from "./footer.js";
 import { giantsMarkdown, foundByText } from "./giants.js";
@@ -117,6 +118,7 @@ export function formatMarkdownReport(raw, opts = {}) {
     lines.push(`| New findings | ${opts.baseline.newCount} |`);
     lines.push(`| Resolved since baseline | ${opts.baseline.resolvedCount} |`);
     lines.push(`| Unchanged | ${opts.baseline.unchangedCount} |`);
+    if (opts.baseline.notCheckedCount) lines.push(`| Not checked again (the address names an action) | ${opts.baseline.notCheckedCount} |`);
     lines.push("");
   }
 
@@ -238,6 +240,8 @@ export function formatMarkdownReport(raw, opts = {}) {
     if (e.blocked.length > 0) {
       lines.push(`- **Blocked by --offline:** ${e.blocked.map((h) => `\`${h.host}\` (${h.requests})`).join(", ")}`);
     }
+    const left = leftOutLine(result);
+    if (left) lines.push(`- ${mdInline(left)}`);
     if (result.retireDb) {
       lines.push(`- **Retire.js database:** ${result.retireDb.source === "snapshot" ? `vendored snapshot from ${result.retireDb.snapshotDate}` : "live"}`);
     }

@@ -29,6 +29,14 @@ function matches(route, path) {
   return globMatcher(tokens).test(bare);
 }
 
+/** The app's own routes a scan left out because their name says they change something, or null. */
+export function leftOutLine(result) {
+  const { count, routes } = result?.egress?.skippedActions || {};
+  if (!count) return null;
+  const names = routes.slice(0, 5).map((p) => p.replace(/[^\w/.{}~-]/g, "_").slice(0, 80));
+  return `Live scan: ${count} ${count === 1 ? "route" : "routes"} of this app not visited, because the name says it changes something: ${names.join(", ")}${count > names.length ? ` and ${count - names.length} more` : ""}.`;
+}
+
 /**
  * @param {object[]} results the raw url and repo results of one run
  * @returns {string[]}
@@ -54,6 +62,8 @@ export function reachLines(results) {
     lines.push(`Live scan: ${unreachableText(url, url.target || "the site")}.`);
     return lines;
   }
+  const left = leftOutLine(url);
+  if (left) lines.push(left);
   if (!url.deepReach) {
     lines.push(`Live scan: ${url.endpoints?.discovered ?? 0} paths found. No injection probes were sent (they need --deep).`);
     return lines;

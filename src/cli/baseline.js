@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import { fingerprintFinding, legacyWindowsFinding } from "../../lib/audit-loop.js";
 import { tagSalt, useTagSalt } from "../../lib/secret-tags.js";
 import { scrubDeep } from "../../lib/scrub.js";
+import { notCheckedAgain } from "../utils/action-path.js";
 
 // Shared with dedupe and the audit loop so one finding has one identity
 // everywhere. It excludes severity: a finding whose severity is re-rated is
@@ -161,7 +162,8 @@ export function compareFindings(currentFindings, baseline, label = null, opts = 
   const newFindings = [];
   const unchangedFindings = [];
   for (const f of currentFindings || []) (isNew(f) ? newFindings : unchangedFindings).push(f);
-  const resolvedFindings = prev.filter((f) => !currKeys.has(findingKey(f)));
+  const gone = prev.filter((f) => !currKeys.has(findingKey(f)));
+  const resolvedFindings = gone.filter((f) => !notCheckedAgain(f, opts?.result));
 
   return {
     newFindings,
@@ -172,6 +174,7 @@ export function compareFindings(currentFindings, baseline, label = null, opts = 
       newCount: newFindings.length,
       resolvedCount: resolvedFindings.length,
       unchangedCount: unchangedFindings.length,
+      ...(gone.length > resolvedFindings.length ? { notCheckedCount: gone.length - resolvedFindings.length } : {}),
     },
   };
 }

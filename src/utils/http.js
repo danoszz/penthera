@@ -24,6 +24,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { readFileSync } from "node:fs";
 import { registrableDomain, redirectStaysOnTarget } from "./url.js";
+import { actionPath } from "./action-path.js";
 
 const DEFAULT_TIMEOUT = 8_000;
 const MAX_REDIRECTS = 10;
@@ -81,6 +82,7 @@ export function createEgressContext(opts = {}) {
     allowHosts: new Set((opts.allowHosts || []).map((h) => h.toLowerCase())),
     rateLimit: opts.rateLimit > 0 ? opts.rateLimit : 0,
     methods: opts.methods ? new Set(opts.methods.map((m) => m.toUpperCase())) : null,
+    skippedActions: new Set(), // routes of the app a check left out because they name an action
     nextSlot: 0,          // epoch ms of the next free request slot
     contacted: new Map(), // host -> request count
     blocked: new Map(),   // host -> refused request count
@@ -100,6 +102,22 @@ export const READ_METHODS = ["GET", "HEAD", "OPTIONS"];
 export function scanMethods(opts = {}) {
   if (opts.adaptive || opts.nucleiPath || opts.templatePaths?.length) return undefined;
   return opts.deep || opts.fuzz || opts.loginProbe === "full" ? [...READ_METHODS, "POST"] : READ_METHODS;
+}
+
+/** Does this scan only read? Then no POST, and no route or parameter that names an action. */
+export function readsOnly(ctx = currentEgress()) {
+  return Boolean(ctx?.methods && !ctx.methods.has("POST"));
+}
+
+/**
+ * Some apps act on a plain GET: a cron job, /users/{id}/delete. A scan that
+ * only reads leaves such a route of the app's own list alone, and says so.
+ * @param {string} route a path or template, e.g. /users/{id}/delete
+ */
+export function leaveOut(route, ctx = currentEgress()) {
+  if (!readsOnly(ctx) || !actionPath(route)) return false;
+  ctx.skippedActions.add(route);
+  return true;
 }
 
 /** Run `fn` with `ctx` as the active egress context (propagates across awaits). */
@@ -498,6 +516,8 @@ export function egressSummary(ctx = currentEgress()) {
     hosts: contacted,
     thirdPartyHosts: contacted.filter((h) => isThirdParty(ctx, h.host)),
     blocked: sortHosts(ctx.blocked),
+    ...(readsOnly(ctx) ? { readOnly: true } : {}),
+    ...(ctx.skippedActions.size ? { skippedActions: { count: ctx.skippedActions.size, routes: [...ctx.skippedActions].sort().slice(0, 50) } } : {}),
   };
 }
 

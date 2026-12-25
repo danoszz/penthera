@@ -106,19 +106,19 @@ export const TOOLS = [
   },
   {
     name: "scan_url",
-    title: "Scan a running app (passive)",
-    description: "Passive black-box scan of a running web app the user is authorized to test: TLS, security headers, cookies, CORS, exposed files and docs, OpenAPI and auth checks. Sends no attack payloads: profile quick sends no login request, standard sends one POST /api/login with invalid credentials. Only loopback targets, or hosts the user listed with --allow-host when configuring this server, can be scanned, and a redirect off them is refused. Use it for an app that is running; scan_repo reads the source instead. Returns the brief first (verdict, act on, check first, likely noise, not checked), then findings most severe first with rule, severity, confidence and file:line evidence; truncated says if more were left out.",
+    title: "Scan a running app (no attack payloads)",
+    description: "Black-box scan of a running web app the user is authorized to test: TLS, security headers, cookies, CORS, exposed files and docs, OpenAPI and auth checks. Sends no attack payloads and never PUT, PATCH or DELETE. Both profiles send one GraphQL schema query; standard also sends one POST /api/login with invalid credentials. Addresses that name an action, such as /delete or /cron, are skipped; a GET that changes data under another name would still run. Only loopback targets, or hosts the user listed with --allow-host when configuring this server, can be scanned, and a redirect off them is refused. Use it for an app that is running; scan_repo reads the source instead. Returns the brief first (verdict, act on, check first, likely noise, not checked), then findings most severe first with rule, severity, confidence and file:line evidence; truncated says if more were left out.",
     inputSchema: {
       type: "object",
       properties: {
         url: { type: "string", minLength: 8, maxLength: 2048, pattern: "^https?://[^\\s]+$", description: "http(s) URL of the app, e.g. http://localhost:3000" },
-        profile: { type: "string", enum: ["quick", "standard"], description: "quick skips Retire.js and parameter discovery; standard is the full passive scan (default)." },
+        profile: { type: "string", enum: ["quick", "standard"], description: "quick skips Retire.js and parameter discovery; standard is the full scan without attack payloads (default)." },
         max_findings: MAX,
       },
       required: ["url"],
       additionalProperties: false,
     },
-    annotations: { title: "Scan a running app (passive)", ...READ_ONLY, openWorldHint: true },
+    annotations: { title: "Scan a running app (no attack payloads)", ...READ_ONLY, openWorldHint: true },
     async run(args, ctx) {
       const target = checkTarget(args.url, ctx.allowHosts);
       const url = normalizeBaseUrl(target.href);

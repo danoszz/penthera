@@ -69,6 +69,6 @@ Pin the version. `latest` on npm is 2.6.0. `penthera .` checks code, packages an
 | MCP server | `claude mcp add penthera -- npx -y penthera@2.6.0 mcp` | [mcp](docs/commands/mcp.md) |
 
 The MCP tools are read-only, read only inside your project, never apply fixes
-and run no shell. `scan_url` is passive and reaches only loopback or hosts the
+and run no shell. `scan_url` sends no attack payloads, `PUT`, `PATCH` or `DELETE`, and reaches only loopback or hosts the
 user listed with `--allow-host`. A redirect may also move between the apex and
 `www.`, or to a subdomain of the target, never to a sibling or a parent host.
