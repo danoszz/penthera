@@ -11,7 +11,7 @@ reaches the browser, and tables in your migrations without row-level security.
 It reads files on your machine and never connects to your Supabase project.
 
 ```bash
-npx penthera@2.6.0 --repo .
+npx penthera@2.6.1 --repo .
 ```
 
 You need Node.js 22 or later. There is no account and no API key, and a repo

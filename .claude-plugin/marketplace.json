@@ -6,7 +6,7 @@
   },
   "metadata": {
     "description": "Check your vibe-coded app for leaked keys, open data and risky packages before you launch. Free, runs on your machine.",
-    "version": "2.6.0"
+    "version": "2.6.1"
   },
   "plugins": [
     {

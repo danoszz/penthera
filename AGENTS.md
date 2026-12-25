@@ -60,13 +60,13 @@ site/         penthera.org
 
 ## Using Penthera from an agent
 
-Pin the version. `latest` on npm is 2.6.0. `penthera .` checks code, packages and AI tool setup in one run, and a pass names what was not checked. New rules read Python, SQL text, file paths and XML parsers.
+Pin the version. `latest` on npm is 2.6.1. `penthera .` checks code, packages and AI tool setup in one run, and a pass names what was not checked. New rules read Python, SQL text, file paths and XML parsers.
 
 | Route | Command | Read |
 |---|---|---|
-| CLI | `npx penthera@2.6.0 --repo .` | [scan](docs/commands/scan.md) |
+| CLI | `npx penthera@2.6.1 --repo .` | [scan](docs/commands/scan.md) |
 | Agent Skill | `npx skills add danoszz/penthera` | [skill](docs/commands/skill.md) |
-| MCP server | `claude mcp add penthera -- npx -y penthera@2.6.0 mcp` | [mcp](docs/commands/mcp.md) |
+| MCP server | `claude mcp add penthera -- npx -y penthera@2.6.1 mcp` | [mcp](docs/commands/mcp.md) |
 
 The MCP tools are read-only, read only inside your project, never apply fixes
 and run no shell. `scan_url` sends no attack payloads, `PUT`, `PATCH` or `DELETE`, and reaches only loopback or hosts the

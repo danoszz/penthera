@@ -354,7 +354,7 @@ quality from depending on anyone's free evenings.
   go into that release; features wait for the next one.
 - **No version bump or tag without the maintainer's go.**
 
-**Now:** 2.6.0 is on `latest` since 2026-12-25. See the [changelog](CHANGELOG.md)
+**Now:** 2.6.1 is on `latest` since 2026-12-25. See the [changelog](CHANGELOG.md)
 for what is in it.
 
 Between releases:

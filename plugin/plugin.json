@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "penthera",
-  "version": "2.6.0",
+  "version": "2.6.1",
   "description": "Check your vibe-coded app for leaked keys, open data and risky packages before you launch. Free, runs on your machine.",
   "author": {
     "name": "Daan van der Zwaag",

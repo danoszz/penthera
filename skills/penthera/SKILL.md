@@ -15,11 +15,11 @@ description: >
   of their own app, staging URL, localhost, repo, dependencies, or agent setup. Do
   NOT use for targets without explicit authorization.
 license: MIT
-compatibility: Node.js 22+, the Penthera CLI (the user installs it once with npm install -g penthera@2.6.0, or runs node bin/penthera.js from a checkout), network access to the target for URL scans. macOS only for --machine.
+compatibility: Node.js 22+, the Penthera CLI (the user installs it once with npm install -g penthera@2.6.1, or runs node bin/penthera.js from a checkout), network access to the target for URL scans. macOS only for --machine.
 allowed-tools: "Read"
 metadata:
   author: danoszz
-  version: 2.6.0
+  version: 2.6.1
   category: security
 ---
 
@@ -76,7 +76,7 @@ penthera --version               # installed
 node bin/penthera.js --version   # from a Penthera checkout
 ```
 
-If neither prints a version, stop and ask the user to install it once, in their own terminal: `npm install -g penthera@2.6.0`. It has no runtime dependencies and no install scripts. Don't install it for them, and don't run it through a tool that downloads and runs a package in one step.
+If neither prints a version, stop and ask the user to install it once, in their own terminal: `npm install -g penthera@2.6.1`. It has no runtime dependencies and no install scripts. Don't install it for them, and don't run it through a tool that downloads and runs a package in one step.
 
 All examples below use `penthera`; substitute `node bin/penthera.js` when needed.
 

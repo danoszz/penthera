@@ -6,12 +6,12 @@
     "mcp:.mcp.json#penthera": {
       "kind": "mcp",
       "scope": "repo",
-      "sha256": "3436a76326b9bd40ed095aa3425953b4da1a6abee08a6ec5aba15c546d5d932c"
+      "sha256": "38c54540555841e8c1e6746217bef38c53b019df2d2d1783d78628645fab4ba9"
     },
     "skill:skills/penthera": {
       "kind": "skill",
       "scope": "repo",
-      "sha256": "7c55e620802ffa17b7b0009c526a6f9d0e063f82e9748f0228867913a5c3ea84"
+      "sha256": "5caf261ecbd6ae7650341f860ff6664939956acd122b45aa74aa4c6c6b762b40"
     }
   }
 }

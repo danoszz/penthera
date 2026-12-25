@@ -11,28 +11,28 @@ Put the skill, or the project that holds the MCP config, in a folder and run
 reads the files with written rules. It starts no server and runs no script.
 
 ```bash
-npx penthera@2.6.0 agents ./some-skill
+npx penthera@2.6.1 agents ./some-skill
 ```
 
 For an MCP server, add its entry to `.mcp.json` in a scratch folder, or clone
 the project that ships one, and name that folder:
 
 ```bash
-npx penthera@2.6.0 agents ./some-mcp-project
+npx penthera@2.6.1 agents ./some-mcp-project
 ```
 
 To check what you already have installed, in this project and in your home
 folder:
 
 ```bash
-npx penthera@2.6.0 agents . --home
+npx penthera@2.6.1 agents . --home
 ```
 
 If the MCP server is an npm package, also look at what the package can do
 before it is installed. This one command contacts your npm registry:
 
 ```bash
-npx penthera@2.6.0 install some-mcp-server --dry-run
+npx penthera@2.6.1 install some-mcp-server --dry-run
 ```
 
 ## What it checks
