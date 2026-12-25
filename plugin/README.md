@@ -54,20 +54,22 @@ the findings, as it reads any command output.
 
 A scan of a live URL uses the network. Scan only a URL you are allowed to test:
 
-- By default it sends no attack payloads. It does look for common paths, and sends one
-  invalid login to `/api/login` and one GraphQL schema query. `--profile quick` skips the login.
+- By default it only reads. It does look for common paths, and sends one invalid login to
+  `/api/login` and one GraphQL schema query. `--profile quick` skips the login.
 - By default it contacts that URL, looks up its mail records in DNS, downloads the
   public Retire.js list from GitHub or jsDelivr, and may fetch the scripts your
-  page loads from other hosts. `--offline` turns those extras off.
-- `--recon` and `--all` also send the domain name to crt.sh, web.archive.org and
+  page loads from other hosts, and from hosts those redirect to. `--offline` turns those
+  extras off.
+- `--recon`, `--all` and `--profile deep` also send the domain name to crt.sh, web.archive.org and
   otx.alienvault.com.
-- `penthera deps --online` asks the npm registry about your packages.
+- `penthera deps --online` sends your package names, private ones too, to the npm registry.
+- `penthera install` lets npm use the registry.
 
-Two options send parts of your code to an Ollama model you choose: `--ai` and `--fix-model`.
-Both are off by default. A cloud model in Ollama forwards that code to ollama.com, so pick
+Two options send parts of your code to an Ollama model you choose: `--ai`, with known
+secrets masked, and `--fix-model`, without masking. Both are off by default. A cloud model in Ollama forwards that code to ollama.com, so pick
 one that runs on your computer if your code must stay there.
 
-All of it is listed in the [privacy page](https://docs.penthera.org/privacy).
+More detail is in the [privacy page](https://docs.penthera.org/privacy).
 
 ## More
 

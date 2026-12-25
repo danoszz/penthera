@@ -61,7 +61,7 @@ import { probeEmailDns, sharedHostDomain } from "../lib/blackbox/email-dns.js";
 import { probeBundleSecrets } from "../lib/blackbox/bundle-secrets.js";
 import { resolveAuth } from "./utils/auth.js";
 import { normalizeBaseUrl, isPrivateHost, joinUrl } from "./utils/url.js";
-import { safeFetch, readBody, createEgressContext, runWithEgress, egressSummary, probeErrors } from "./utils/http.js";
+import { safeFetch, readBody, createEgressContext, runWithEgress, scanMethods, egressSummary, probeErrors } from "./utils/http.js";
 import { RECON_HOSTS } from "../lib/recon.js";
 import { dedupeFindings } from "./cli/merge-results.js";
 
@@ -104,6 +104,7 @@ export async function scanUrl(rawTarget, opts = {}) {
     userAgent: opts.userAgent,
     allowHosts: opts.allowHosts,
     rateLimit: opts.rateLimit,
+    methods: scanMethods(opts),
     targetHeaders: bypass.header ? { [VERCEL_BYPASS_HEADER]: bypass.header } : {},
   });
   const result = await runWithEgress(ctx, () => scanUrlInContext(target, opts));
