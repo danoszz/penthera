@@ -65,6 +65,10 @@ const RULES = {
     why: "This policy lets every visitor through, so row-level security protects nothing on this table.",
     act: "Limit the policy to the rows a user owns, for example `auth.uid() = user_id`.",
   },
+  "supabase-bucket-open": {
+    why: "People who don't own the files in this storage bucket can open them, or change them.",
+    act: "Make the bucket private, let each user reach only their own folder, and share files with signed links that expire.",
+  },
   "public-env-secret": {
     why: "Next.js and Vite copy every NEXT_PUBLIC_ or VITE_ variable into the JavaScript each visitor downloads, so this value is public.",
     act: "Rotate the value, drop the public prefix, and read it only in server code (a Route Handler or a Server Action).",
