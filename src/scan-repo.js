@@ -17,6 +17,7 @@ import { scanWorkflows } from "../lib/whitebox/workflows.js";
 import { scanSupabase } from "../lib/whitebox/supabase.js";
 import { detectLibrary } from "../lib/whitebox/library.js";
 import { discoverFrameworkRoutes } from "../lib/whitebox/frameworks.js";
+import { discoverFileRoutes } from "../lib/whitebox/file-routes.js";
 import { runtimeAdvisoriesForRepo } from "../lib/advisories/index.js";
 import { frameworkAdvisoriesForRepo } from "../lib/whitebox/framework-advisories.js";
 import { scanPublicEnv } from "../lib/whitebox/public-env.js";
@@ -383,13 +384,24 @@ export async function scanRepo(repoPath, opts = {}) {
     reportRefused();
   }
 
+  // The Next.js Pages Router and SvelteKit name a route by its file. An app folder and
+  // pages/api can live side by side, so these are added to what was found.
+  const fileRoutes = opts.apiRoot ? [] : discoverFileRoutes(repoPath, { refused });
+  reportRefused();
+  if (result.attackSurface.length > 0 && fileRoutes.length > 0) {
+    const base = result.routeFilesFrom || resolve(apiRoot, "..", "..");
+    result.attackSurface.push(...fileRoutes.map((r) => ({ ...r, filePath: relative(base, resolve(repoPath, r.filePath)).split(sep).join("/") })));
+  }
+
   // An auto-detected routes/ or api/ folder without route.js/ts is an Express-style
   // app, not a Next.js one: fall back to the framework scan. --api-root is taken as given.
   if (result.attackSurface.length === 0 && !opts.apiRoot) {
     progress("Scanning for Express/Hono/Fastify routes...");
     // How many routes it found, or that it found none, is coverage (lib/coverage.js), not a finding.
     const fwRoutes = discoverFrameworkRoutes(repoPath, { refused });
-    const found = fwRoutes.length ? fwRoutes : workerRoutes(repoPath, refused);
+    const known = new Set(fileRoutes.map((r) => r.filePath));
+    const both = [...fwRoutes.filter((r) => !known.has(r.filePath.split(sep).join("/"))), ...fileRoutes];
+    const found = both.length ? both : workerRoutes(repoPath, refused);
     reportRefused();
     if (found.length > 0) {
       result.apiRoot = null;
@@ -443,10 +455,12 @@ export async function scanRepo(repoPath, opts = {}) {
     }
   }
 
-  // Route file paths are relative to the repo for framework routes, and to
-  // apiRoot/../.. for Next.js routes; findings carry the repo-relative path.
+  // Route file paths are relative to the repo for framework routes and for a Next.js
+  // app folder (routeFilesFrom), and to apiRoot/../.. for app/api alone; findings
+  // carry the repo-relative path.
   const repoRelative = (filePath) => {
-    const abs = result.apiRoot ? resolve(result.apiRoot, "..", "..", filePath) : resolve(repoPath, filePath);
+    const base = result.routeFilesFrom || (result.apiRoot ? resolve(result.apiRoot, "..", "..") : repoPath);
+    const abs = resolve(base, filePath);
     return relative(resolve(repoPath), abs).split(sep).join("/");
   };
 

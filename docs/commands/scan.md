@@ -14,7 +14,7 @@ Black-box scans of a running app (localhost, preview, or staging) and white-box 
 |------|---------|----------|
 | **Project check** | `penthera .` or `penthera <folder>` | Your code, your packages and your AI tool setup in one run with one verdict: the repo scan, [`penthera deps`](deps.md) and [`penthera agents`](agents.md) together. Offline. From 2.6.0 |
 | **URL scan** | `penthera https://example.com` | TLS (including [post-quantum key exchange](../post-quantum.md)), fingerprinting, endpoint discovery, templates, CORS, cookies, JS CVEs, param discovery, OpenAPI/FastAPI probes, security headers, auth hardening |
-| **Repo scan** | `penthera --repo ./my-app` | API route discovery (Next.js, Express, Hono, Fastify), trust-boundary mapping, hardcoded-secret scanning (including Anthropic, OpenAI, Gemini, Groq, Hugging Face and other AI provider keys), security headers, cookie flags, CORS and login rate limits as your code sets them (the checks [`penthera fix`](fix.md) fixes), your GitHub Actions workflows ([below](#github-actions-workflows)), a [crypto inventory](../post-quantum.md#your-code) (short RSA keys, SHA-1 signatures, classical key exchange), and [XML parsers that load external entities](#xml-parsers-that-load-external-entities) |
+| **Repo scan** | `penthera --repo ./my-app` | API route discovery (Next.js, SvelteKit, Express, Hono, Fastify), trust-boundary mapping, hardcoded-secret scanning (including Anthropic, OpenAI, Gemini, Groq, Hugging Face and other AI provider keys), security headers, cookie flags, CORS and login rate limits as your code sets them (the checks [`penthera fix`](fix.md) fixes), your GitHub Actions workflows ([below](#github-actions-workflows)), a [crypto inventory](../post-quantum.md#your-code) (short RSA keys, SHA-1 signatures, classical key exchange), and [XML parsers that load external entities](#xml-parsers-that-load-external-entities) |
 | **Combined** | `penthera https://staging.app --repo .` | Black-box and white-box in one run |
 | **Interactive** | `penthera` *(no args)* | Setup wizard: detects the project, runs the offline checks, offers the hook and workflow ([init.md](init.md)) |
 | **Machine audit** | `penthera --machine` | macOS checks (keyloggers, persistence, rootkits) |
@@ -263,7 +263,7 @@ routes, for example `--deep reached 3 of 13 routes in your code.`
 | **Agent brief** | `--brief`, or the default when stdout is not a terminal and not CI | Verdict, act on, check first, likely noise, not checked, next: short, for an AI assistant ([brief.md](brief.md)) |
 | **Markdown** | `--markdown file.md` or `-o file.json` | Human-readable report (exec summary, findings tables, fixes). Written next to `-o` automatically |
 | JSON | `--json` or `-o file.json` | CI pipelines, baseline diffs, custom tooling |
-| SARIF | `--sarif file.sarif` | GitHub Security / Code Scanning tab |
+| SARIF | `--sarif file.sarif` | GitHub Security / Code Scanning tab. Each finding names its weakness by CWE where that is clear |
 | AI-audit seeds | `--audit-seeds seeds.json` (with `--repo`) | Repo findings in Cloudflare security-audit-skill `findings.json` form, so an agent running the skill starts from them ([verify.md](verify.md#the-other-way-seeds-for-the-skill)) |
 | Audience report | `--audience developer\|owner\|auditor\|agent` | The same scan written for a developer, an owner, an auditor or an AI assistant ([docs/evidence.md](../evidence.md#audience-reports), [brief.md](brief.md)) |
 | Your template | `--report-template file.md` | Your own Markdown with `{{summary.critical}}`, `{{#each findings}}`, `{{#if x}}`; no code runs |
@@ -556,8 +556,9 @@ can't be read at all (a FIFO, a device, no permission), is named and makes the
 scan incomplete: it exits 2. A route or server file linked to another file in
 the project is read through the link. One linked out of the project or to
 nothing, or a linked folder outside it, is named the same way. Route analysis reads Next.js route handlers anywhere under `app/` or
-`src/app/` and a Worker's `export default { fetch }` entry, besides Express,
-Hono and Fastify routes. How many routes it found is part of Coverage, not a
+`src/app/`, Next.js `pages/api`, SvelteKit's `+server` and `+page.server` files
+and a Worker's `export default { fetch }` entry, besides Express, Hono and
+Fastify routes. How many routes it found is part of Coverage, not a
 finding. Source files no code
 analysis read are listed as blind spots, up to 200. A file that was not read
 is unchecked, not clean. Headers read from code are marked `potential`: your
