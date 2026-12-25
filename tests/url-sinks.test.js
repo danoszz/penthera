@@ -118,6 +118,12 @@ describe("a check on the address", () => {
     ["a pattern that any address passes", "ssrf none", POST("const { u } = await req.json();\nif (!/^https?:.+$/.test(u)) return bad();\nawait fetch(u);")],
     ["an answer read in a template only", "ssrf some", POST("const { r } = await req.json();\nconst region = ALLOWED_REGIONS.includes(r) ? r : 'eu';\nawait fetch(`https://${region}.api.com/x`);")],
     ["a name looked up with in", "ssrf some", `const REGIONS = ["eu", "us"];\n${POST("const { r } = await req.json();\nif (!(r in REGIONS)) return bad();\nawait fetch(`https://${r}.api.com/x`);")}`],
+    ["a guard that rejects, before a path", "ssrf some", POST("const { path } = await req.json();\nif (typeof path !== 'string' || !path.startsWith('/')) return bad();\nawait fetch('https://api.example.com' + path);")],
+    ["the same as a pattern", "ssrf some", POST("const { path } = await req.json();\nif (!/^\\/[a-z/]*$/.test(path)) return bad();\nawait fetch(`${process.env.API_URL}${path}`);")],
+    ["one checked part and one that is not", "ssrf none", POST("const { a, b } = await req.json();\nif (!isAllowed(a)) return bad();\nawait fetch(`https://${a}${b}`);")],
+    ["both parts checked", "ssrf some", POST("const { a, b } = await req.json();\nif (!isAllowed(a) || !isAllowed(b)) return bad();\nawait fetch(`https://${a}${b}`);")],
+    ["a checked choice and one that is not", "ssrf none", POST("const { a, b } = await req.json();\nif (!isAllowed(a)) return bad();\nawait fetch(a || b);")],
+    ["a check on the whole", "ssrf some", POST("const { a, b } = await req.json();\nconst url = `https://${a}${b}`;\nif (!isAllowed(url)) return bad();\nawait fetch(url);")],
     ["an address that is only completed", "ssrf none", POST("let { url } = await req.json();\nif (url.startsWith('/')) url = base + url;\nawait fetch(url);")],
     ["a test that it is there", "ssrf none", POST("const { url } = await req.json();\nassert(url, 'url is required');\nassertString(url);\nawait fetch(url);")],
     ["an assertion that compares", "ssrf some", POST("const { url } = await req.json();\nassert(isAllowed(url), 'no');\nawait fetch(url);")],
@@ -129,7 +135,7 @@ describe("a check on the address", () => {
     ["a cache", "ssrf none", POST("const { url } = await req.json();\nif (hostCache.has(url)) return hostCache.get(url);\nawait fetch(url);")],
     ["words in a log line", "ssrf none", POST("const { url } = await req.json();\nlog('is it safe (url)?');\nawait fetch(url);")],
     ["a path behind the site's own origin", "open-redirect strong", CALLBACK("const next = to.startsWith('/') ? to : '/';")],
-    ["that path written again later", "open-redirect some", CALLBACK("let next = to.startsWith('/') ? to : '/';\nnext = searchParams.get('b');")],
+    ["that path written again later, by an unchecked one", "open-redirect none", CALLBACK("let next = to.startsWith('/') ? to : '/';\nnext = searchParams.get('b');")],
     ["a path for a host, without its slash", "open-redirect none", CALLBACK("const next = to;")],
   ])("grades %s", (_, want, src) => expect(read(src).seen).toBe(want));
 });
