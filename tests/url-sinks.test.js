@@ -127,6 +127,7 @@ describe("a check on the address", () => {
     ["every one of a list checked", "ssrf some", POST("const { urls } = await req.json();\nif (!urls.every(isAllowed)) return bad();\nfor (const u of urls) await fetch(u);")],
     ["an address that is only completed", "ssrf none", POST("let { url } = await req.json();\nif (url.startsWith('/')) url = base + url;\nawait fetch(url);")],
     ["a test that it is there", "ssrf none", POST("const { url } = await req.json();\nassert(url, 'url is required');\nassertString(url);\nawait fetch(url);")],
+    ["a check with a non-breaking space in it", "ssrf some", POST("const { url } = await req.json();\nif (!isAllowed(\u00a0url)) return bad();\nawait fetch(url);")],
     ["an assertion that compares", "ssrf some", POST("const { url } = await req.json();\nassert(isAllowed(url), 'no');\nawait fetch(url);")],
     ["an answer that is only logged", "ssrf none", POST("const { url } = await req.json();\nconst ok = isAllowed(url);\nconsole.log(ok);\nawait fetch(url);")],
     ["a queue", "ssrf none", POST("const { url } = await req.json();\nif (QUEUE.has(url)) return done();\nawait fetch(url);")],
