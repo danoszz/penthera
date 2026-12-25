@@ -179,6 +179,14 @@ describe("an older finding counts as resolved only when this run looked again", 
     expect(notCheckedAgain({ source: "cors-check", title: "x", url: "/api/auth/logout" }, { ...result, target: undefined })).toBe(false);
   });
 
+  it("still knows what it left out when it takes the Vercel bypass secret out of the report", async () => {
+    process.env.PENTHERA_VERCEL_BYPASS = "a-made-up-secret-1234";
+    try {
+      const { result: r } = await scan({ profile: "quick" });
+      expect(verdict(open("/api/users/{id}/delete"), r)).toBe("not checked");
+    } finally { delete process.env.PENTHERA_VERCEL_BYPASS; }
+  }, 60_000);
+
   it("--recon leaves archived addresses that name an action alone", async () => {
     visits = [];
     const live = (methods) => runWithEgress(createEgressContext({ target: base, methods }), () => visitArchived(base, ["/api/users", "/api/cron/old", "/gone"]));

@@ -62,6 +62,7 @@ import { probeBundleSecrets } from "../lib/blackbox/bundle-secrets.js";
 import { resolveAuth } from "./utils/auth.js";
 import { normalizeBaseUrl, isPrivateHost, joinUrl } from "./utils/url.js";
 import { safeFetch, readBody, leaveOut, createEgressContext, runWithEgress, scanMethods, egressSummary, probeErrors } from "./utils/http.js";
+import { LEFT_OUT } from "./utils/action-path.js";
 import { RECON_HOSTS } from "../lib/recon.js";
 import { dedupeFindings } from "./cli/merge-results.js";
 
@@ -122,7 +123,10 @@ export async function scanUrl(rawTarget, opts = {}) {
   result.egress = egressSummary(ctx);
   result.errors = probeErrors(ctx);
   if (bypass.note) result.egress.vercelBypass = bypass.note;
-  return bypass.secret ? scrubSecret(result, bypass.secret) : result;
+  if (!bypass.secret) return result;
+  const clean = scrubSecret(result, bypass.secret);
+  clean.egress[LEFT_OUT] = result.egress[LEFT_OUT]; // never written out, and a copy drops it
+  return clean;
 }
 
 /** PENTHERA_VERCEL_BYPASS: sent only to an https *.vercel.app target, never from MCP. */

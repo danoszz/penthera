@@ -31,7 +31,7 @@ function matches(route, path) {
 
 /** The app's own routes a scan left out because their name says they change something, or null. */
 export function leftOutLine(result) {
-  const { count, routes } = result?.egress?.skippedActions || {};
+  const { count, routes = [] } = result?.egress?.skippedActions || {};
   if (!count) return null;
   const names = routes.slice(0, 5).map((p) => p.replace(/[^\w/.{}~-]/g, "_").slice(0, 80));
   return `Live scan: ${count} ${count === 1 ? "route" : "routes"} of this app not visited, because the name says it changes something: ${names.join(", ")}${count > names.length ? ` and ${count - names.length} more` : ""}.`;
