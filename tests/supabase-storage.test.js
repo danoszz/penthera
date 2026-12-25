@@ -35,6 +35,8 @@ describe("a bucket other people can open", () => {
     ["a dump's quoted names and types", policy(`for select to anon using (("bucket_id" = 'invoices'::"text"))`), [`high likely: \`invoices\` is open: ${READ}`]],
     ["a dump's list", policy("for select using ((bucket_id = ANY (ARRAY['invoices'::text, 'avatars'::text])))"), [`high likely: \`invoices\` is open: ${READ}`]],
     ["one bucket or another", policy("for select using ((bucket_id = 'invoices' or bucket_id = 'avatars') and auth.role() = 'authenticated')"), ["medium potential: `invoices` is open: any signed-in user can list and read them"]],
+    ["a private bucket behind many others", policy(`for select using (bucket_id in (${Array.from({ length: 60 }, (_, i) => `'photos${i}'`).join(", ")}, 'invoices'))`), [`high likely: \`invoices\` is open: ${READ}`]],
+    ["a long condition that adds nothing", policy(`for select using (bucket_id = 'invoices'${" and true".repeat(80)})`), [`high likely: \`invoices\` is open: ${READ}`]],
     ["the bucket, or something that can't be read", policy("for select using (bucket_id = 'invoices' or is_member(auth.uid()))"), [`high likely: \`invoices\` is open: ${READ}`]],
     ["signed-in users read and delete", policy("for all to authenticated using (bucket_id = 'invoices')"), ["medium likely: `invoices` is open: any signed-in user can list and read them, any signed-in user can replace or delete them, any signed-in user can add files"]],
     ["private words behind the word public", bucket("public-documents", true), [`low potential: \`public-documents\` is open: ${LINK}`]],
@@ -89,6 +91,13 @@ it("keeps a policy finding the bucket check does not repeat, where the storage s
   expect(titles(policy("for update using (owner = auth.uid()) with check (true)"))).toHaveLength(1);
   expect(titles(policy("for insert to authenticated with check (true)"))).toHaveLength(1);
   expect(titles(policy("for all using (true)"))).toEqual(["high supabase-bucket-open"]);
+});
+
+it("says so when a condition is nested too deep to read", () => {
+  let c = "bucket_id = 'invoices'";
+  for (let i = 0; i < 70; i++) c = `(${c} and true) or false`;
+  const { findings, incomplete } = scan(policy(`for select using (${c})`));
+  expect(findings.some((f) => f.templateId === "supabase-bucket-open") || incomplete.length > 0).toBe(true);
 });
 
 it("reads a name word by word, and a private word wins", () => {

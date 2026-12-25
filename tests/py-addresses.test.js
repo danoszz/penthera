@@ -47,6 +47,12 @@ describe("a visitor chooses the host or the file", () => {
     ["the request under another name", "ssrf none", FAST("req: Request", "data = await req.json()\nreturn httpx.get(data['url'])")],
     ["a session made on the spot", "ssrf none", FLASK("return requests.Session().get(request.args['u']).text")],
     ["a Path opened by its method", "path-traversal none", FAST("name: str", "p = BASE / name\nwith p.open() as f:\n    return f.read()")],
+    ["a value written back later in a loop", "ssrf none", FLASK("url = 'https://a.com/'\nwhile url:\n    r = requests.get(url)\n    url = request.args['next']")],
+    ["a folder in what looks like an extension", "path-traversal none", FLASK("n = request.args['n']\next = n.split('.', 1)[1]\nreturn open('/d/' + ext).read()")],
+    ["an extension on its own, which can be /etc/passwd", "path-traversal none", FLASK("n = request.args['n']\nreturn open(n.rsplit('.', 1)[-1]).read()")],
+    ["a body model named like settings", "ssrf none", `class Settings(BaseModel):\n    url: str\n${FAST("settings: Settings", "return requests.post(settings.url).text")}`],
+    ["a model that holds the query", "ssrf none", FAST("q: Annotated[ListParams, Depends()]", "return requests.get(q.url).text")],
+    ["an image saved under a sent name", "path-traversal none", FLASK("img = Image.open(BytesIO(b))\nimg.save(UP + request.form['n'])")],
     ["a value cleaned in one branch only", "path-traversal none", FLASK("name = request.args['n']\nif len(name) > 9:\n    name = secure_filename(name)\nreturn send_file(os.path.join('files', name))")],
     ["a clean value replaced in a loop", "ssrf none", FLASK("url = 'https://a.com/x'\nfor i in range(3):\n    requests.get(url)\n    url = request.args['u']")],
     ["a value through a hundred names", "ssrf none", FLASK(`a0 = request.args['u']\n${Array.from({ length: 100 }, (_, i) => `a${i + 1} = a${i}`).join("\n")}\nreturn requests.get(a100).text`)],
@@ -103,6 +109,14 @@ describe("a check", () => {
     ["a check the visitor can turn off", "ssrf some", guarded("request.args.get('strict') and u.hostname not in HOSTS")],
     ["another address after the check", "ssrf some", guarded("u.hostname not in HOSTS", "", "url = request.args['b']\nreturn requests.get(url, allow_redirects=False).text")],
     ["a list that grows", "ssrf some", `${guarded("u.hostname not in HOSTS")}\ndef more(h):\n    HOSTS.add(h)\n`],
+    ["a function it can't read, under the same name", "ssrf some", FLASK("url = request.args['u']\nurl = normalize_url(url)\nreturn requests.get(url).text")],
+    ["re.sub under the same name", "ssrf some", FLASK("url = request.args['u']\nurl = re.sub(r'\\s', '', url)\nreturn requests.get(url).text")],
+    ["quote that keeps the address whole", "ssrf some", FLASK("url = request.args['u']\nurl = quote(url, safe=':/?&=')\nreturn requests.get(url).text")],
+    ["a method it can't read", "path-traversal some", FLASK("n = request.args['n']\nn = n.title()\nreturn send_file(n)")],
+    ["an answer read in an f-string only", "ssrf some", FLASK("h = request.args['h']\nok = h if is_allowed_host(h) else 'a.com'\nreturn requests.get(f'https://{h}{ok}.x.com/').text")],
+    ["an address that is only completed", "ssrf none", FLASK("url = request.args['u']\nif url.startswith('//'):\n    url = 'https:' + url\nreturn requests.get(url).text")],
+    ["an answer that is only logged", "ssrf none", FLASK("url = request.args['u']\nok = is_allowed(url)\nprint(ok)\nreturn requests.get(url).text")],
+    ["a list of what was fetched", "ssrf none", `from store import DOWNLOADED\n${FLASK("url = request.args['u']\nif url in DOWNLOADED:\n    return 'done'\nreturn requests.get(url).text")}`],
     ["a list by a name that says nothing", "ssrf some", `REGIONS = ("eu", "us")\n${FLASK("r = request.args['r']\nif r not in REGIONS:\n    abort(400)\nreturn requests.get(f'https://{r}.api.com/').text")}`],
     ["a list from another file", "ssrf some", `from config import REGIONS\n${FLASK("r = request.args['r']\nif r not in REGIONS:\n    abort(400)\nreturn requests.get(f'https://{r}.api.com/').text")}`],
     ["a pattern for the whole text", "ssrf some", FLASK("h = request.args['h']\nif not re.fullmatch(r'[a-z0-9-]+', h):\n    abort(400)\nreturn requests.get(f'https://{h}.api.com/').text")],
@@ -116,6 +130,23 @@ describe("a check", () => {
     ["a check that only logs", "ssrf some", guarded("u.hostname not in HOSTS").replace("raise ValueError('no')", "print('no')")],
     ["a check inside another if", "ssrf some", HOSTS + FLASK("url = request.args['url']\nu = urlparse(url)\nif request.args.get('m'):\n    if u.hostname not in HOSTS:\n        raise ValueError('no')\nreturn requests.get(url, allow_redirects=False).text")],
   ])("%s", (_, want, src) => expect(read(src).seen).toBe(want));
+});
+
+// 2.7's first version called these "not fully checked", which exits 2 (review, 25 Dec 2026).
+describe("a long, ordinary script is read whole", () => {
+  const many = (n, line) => Array.from({ length: n }, (_, i) => line(i)).join("\n");
+  const indent = (text) => text.split("\n").map((l) => `    ${l}`).join("\n");
+  const url = many(1000, (i) => `url = BASE + "/v1/f${i}"\nr = requests.get(url)\nassert r.ok`);
+  it.each([
+    ["files opened one by one", many(1000, (i) => `path = os.path.join("data", "f${i}.txt")\nwith open(path) as f:\n    use(f.read())`)],
+    ["calls one by one", `BASE = "https://a.com"\n${url}`],
+    ["the same in main()", `BASE = "https://a.com"\ndef main():\n${indent(url)}`],
+    ["the same in a loop", `BASE = "https://a.com"\nfor _ in range(3):\n${indent(url)}`],
+    ["a client for each call", many(1000, (i) => `with httpx.Client() as c:\n    c.get("https://a.com/${i}")`)],
+    ["a chain of ifs", many(1000, (i) => `if k == ${i}:\n    url = "https://a.com/${i}"\n    requests.get(url)`)],
+    ["one name set in branches, read after each", many(300, (i) => `if k == ${i}:\n    url = "https://a.com/${i}"\nrequests.get(url)`)],
+    ["a text cleaned step by step", `n = "a"\n${many(300, (i) => `n = n.replace("${i}", "")`)}\nopen(n)`],
+  ])("%s", (_, src) => expect(read(`${IMPORTS}${src}\n`)).toEqual({ cut: [], seen: "" }));
 });
 
 describe("the finding", () => {

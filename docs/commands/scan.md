@@ -540,7 +540,7 @@ headless browser's `page.goto`. `open-redirect in <file>` (medium): `redirect(`,
 | The check in the file | What you get |
 |---|---|
 | None | The finding, `likely` |
-| One Penthera can't judge (`isAllowed(url)`, a list of hosts), or one that can be passed (`startsWith("/")`) | One level lower, `potential`. A fetch behind a check is then medium, which doesn't fail the run |
+| One Penthera can't judge (`isAllowed(url)`, `url = normalize(url)`, a list of hosts), or one that can be passed (`startsWith("/")`) | One level lower, `potential`. A fetch behind a check is then medium, which doesn't fail the run |
 | A redirect to `${origin}${next}`, where `next` is a constant that starts with `/` | An info note |
 
 A check counts when it can stop something: `if (!isAllowed(url)) return`, not `isAllowed(url);` alone, a
@@ -551,7 +551,7 @@ schema such as zod's `url()` is no check. Not followed: an address through a fun
 file or a method of an object or a class, one read back from a database, a path the visitor sends
 (`req.url`, a Next.js route's `params`), a library's own return value (so a checkout
 session's `url` is not reported), cookies and headers, a list walked by its index or with
-`reduce`, the older `request` package, redirects in browser code (`window.location`).
+`reduce`, an address set on an object later (`config.url = next`), the older `request` package, redirects in browser code (`window.location`).
 
 Python files (`.py`) are read by the same check, outside `venv`, `.venv`, `site-packages`,
 `__pycache__`, `.tox` and test files (`test_*.py`, `*_test.py`, `conftest.py`). Request data is
@@ -573,7 +573,9 @@ httpx, urllib, aiohttp), `open-redirect in <file>` (Flask's and Django's `redire
 methods, and an upload saved under its own `filename`). A check lowers them as in the table above, and
 none gives a note: `urlparse` and `requests` can read one address as two hosts. `send_from_directory`,
 `secure_filename` and a route parameter without `:path` are fine. These three don't follow cookies,
-headers, the arguments after `request` in a Django view, or a list comprehension. For the four other findings, the
+headers, the arguments after `request` in a Django view, a list comprehension, or a route parameter
+whose type FastAPI fills in: `Depends(`, or a type named `Settings`, `Session`, `Current…` or `…Dep`
+that the file doesn't define as a model. For the four other findings, the
 same narrowing applies, in Python form: `int(x)` or `float(x)`, `"a" if c else "b"`,
 `if x not in ("ls", "cat"): return`, and `if not re.fullmatch("^(asc|desc)$", x): return`;
 `re.match` and `re.search` don't count, `x not in ("one string")` is a substring test and
