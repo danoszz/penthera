@@ -197,5 +197,5 @@ jobs:
             sleep 1
           done
           # Locally connect-src also has 'self', for the live check served in process.
-          curl -sI http://127.0.0.1:4173/ | grep -i "^content-security-policy: .*connect-src [^;]*https://penthera.org/_vercel/insights/ https://penthera.org/_vercel/speed-insights/ https://www.penthera.org/_vercel/insights/ https://www.penthera.org/_vercel/speed-insights/ https://penthera.org/api/check https://www.penthera.org/api/check;"
+          curl -sI http://127.0.0.1:4173/ | grep -i "^content-security-policy: .*connect-src [^;]*https://penthera.org/_vercel/insights/ https://penthera.org/_vercel/speed-insights/ https://www.penthera.org/_vercel/insights/ https://www.penthera.org/_vercel/speed-insights/ https://penthera.org/api/check https://www.penthera.org/api/check https://penthera.org/api/beta https://www.penthera.org/api/beta;"
           node bin/penthera.js http://127.0.0.1:4173 --offline --no-footer

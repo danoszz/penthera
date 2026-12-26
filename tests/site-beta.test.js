@@ -1,0 +1,135 @@
+/**
+ * penthera.org/beta: the page (site/beta/) and its sign-up function
+ * (api/beta.mjs). The store is a stub on the function's own fetch, so nothing
+ * leaves the machine.
+ */
+import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { createServer } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { buildSite } from "../site/build.mjs";
+import { KEY, cleanEmail, createHandler, store } from "../api/beta.mjs";
+
+const ENV = { KV_REST_API_URL: "https://store.invalid", KV_REST_API_TOKEN: "test-token" };
+let visitor = 0;
+
+/** Run one handler on loopback and send it a request. */
+async function ask(handler, { method = "POST", body = { email: "you@example.com" }, type = "application/json", ip = `198.51.100.${++visitor}` } = {}) {
+  const server = createServer(handler);
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  try {
+    const res = await fetch(`http://127.0.0.1:${server.address().port}/api/beta`, {
+      method, headers: { "Content-Type": type, "X-Forwarded-For": ip },
+      body: method === "GET" ? undefined : typeof body === "string" ? body : JSON.stringify(body),
+    });
+    return { status: res.status, headers: res.headers, body: await res.json() };
+  } finally { server.close(); }
+}
+
+/** A store that remembers what it was asked. */
+function stub(answer = () => ({ result: 1 }), ok = true) {
+  const calls = [];
+  return { calls, fetch: async (url, init) => { calls.push({ url, init, command: JSON.parse(init.body) }); return { ok, json: async () => answer() }; } };
+}
+
+describe("POST /api/beta", () => {
+  it("stores the address and the day, and nothing else", async () => {
+    const s = stub();
+    const r = await ask(createHandler({ env: ENV, fetch: s.fetch, now: () => Date.UTC(2027, 0, 18, 9) }), { body: { email: "  You@Example.com ", name: "ignored" } });
+    expect(r.status).toBe(200);
+    expect(r.headers.get("cache-control")).toBe("no-store");
+    expect(s.calls).toHaveLength(1);
+    expect(s.calls[0].command).toEqual(["HSETNX", KEY, "you@example.com", "2027-01-18"]);
+    expect(s.calls[0].init.headers.Authorization).toBe("Bearer test-token");
+  });
+
+  it("answers the same for a new address and a known one", async () => {
+    const fresh = await ask(createHandler({ env: ENV, fetch: stub(() => ({ result: 1 })).fetch }));
+    const known = await ask(createHandler({ env: ENV, fetch: stub(() => ({ result: 0 })).fetch }));
+    expect([known.status, known.body]).toEqual([fresh.status, fresh.body]);
+  });
+
+  it("never says yes when nothing was saved", async () => {
+    const handlers = [
+      createHandler({ env: {}, fetch: stub().fetch }),
+      createHandler({ env: ENV, fetch: stub(() => ({ error: "WRONGTYPE" })).fetch }),
+      createHandler({ env: ENV, fetch: stub(() => ({ result: 1 }), false).fetch }),
+      createHandler({ env: ENV, fetch: async () => { throw new Error("store.invalid test-token"); } }),
+    ];
+    for (const [i, h] of handlers.entries()) {
+      const r = await ask(h);
+      expect(r.status, `handler ${i}`).toBeGreaterThanOrEqual(500);
+      expect(JSON.stringify(r.body)).not.toMatch(/store\.invalid|test-token/);
+    }
+  });
+
+  it("refuses what is not an address, without asking the store", async () => {
+    const s = stub();
+    const h = createHandler({ env: ENV, fetch: s.fetch });
+    for (const body of ["", "nope", "null", "[]", { email: ["a@b.co"] }, { email: "a@b" }, { email: "a b@c.co" }, { email: "a@b.co\nX: 1" }, { email: `${"a".repeat(65)}@b.co` }, { email: "a@b.co", pad: "x".repeat(2000) }]) {
+      expect((await ask(h, { body })).status, JSON.stringify(body).slice(0, 60)).toBe(400);
+    }
+    expect((await ask(h, { type: "text/plain" })).status).toBe(415);
+    expect((await ask(h, { method: "GET" })).status).toBe(405);
+    expect(s.calls).toHaveLength(0);
+    for (const good of ["a@b.co", "first.last+tag@sub.example.org", "jan@straße.de"]) expect(cleanEmail(good)).toBe(good);
+  });
+
+  it("stops a visitor after five tries a minute", async () => {
+    const s = stub();
+    const h = createHandler({ env: ENV, fetch: s.fetch });
+    for (let i = 0; i < 5; i++) expect((await ask(h, { ip: "203.0.113.9" })).status).toBe(200);
+    const r = await ask(h, { ip: "203.0.113.9" });
+    expect(r.status).toBe(429);
+    expect(Number(r.headers.get("retry-after"))).toBeGreaterThan(0);
+    expect(s.calls).toHaveLength(5);
+  });
+
+  it("needs both the store's address and its token", () => {
+    expect(store({ KV_REST_API_URL: "https://x" })).toBeNull();
+    expect(store(ENV)).toEqual({ url: "https://store.invalid", token: "test-token" });
+  });
+});
+
+describe("/beta", () => {
+  let dir, out, page;
+  beforeAll(async () => {
+    dir = mkdtempSync(join(tmpdir(), "penthera-beta-")); out = join(dir, "dist");
+    const stars = process.env.PENTHERA_SITE_STARS;
+    process.env.PENTHERA_SITE_STARS = "off";
+    try { await buildSite({ out, drafts: false }); } finally { if (stars === undefined) delete process.env.PENTHERA_SITE_STARS; else process.env.PENTHERA_SITE_STARS = stars; }
+    page = readFileSync(join(out, "beta.html"), "utf8");
+  }, 180_000);
+  afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
+  it("fits the site's policy: nothing inline, nothing from another origin, every file there", () => {
+    expect(page).not.toMatch(/<style|\sstyle="|\son\w+="|<script(?![^>]*\bsrc=)/);
+    for (const m of page.matchAll(/<(?:script|link rel="(?:stylesheet|icon|apple-touch-icon)"|img)\b[^>]*?\b(?:src|href)="([^"]+)"/g)) {
+      expect(m[1]).toMatch(/^\//);
+      expect(existsSync(join(out, m[1].split("?")[0])), m[1]).toBe(true);
+    }
+    for (const m of readFileSync(join(out, "beta.css"), "utf8").matchAll(/url\(([^)]+)\)/g)) expect(existsSync(join(out, m[1])), m[1]).toBe(true);
+    expect(existsSync(join(out, "media", "beta", "card.jpg"))).toBe(true);
+    expect(page).not.toMatch(/\{\{|@@/);
+  });
+
+  it("says what happens with the address next to the field, as docs/privacy.md does", () => {
+    const privacy = readFileSync(join(import.meta.dirname, "..", "docs", "privacy.md"), "utf8");
+    for (const text of [page, privacy]) for (const word of ["the day", "Upstash", "daan@penthera.org", "When the beta ends, we delete every address"]) expect(text).toContain(word);
+  });
+
+  it("shows success only after the function's 200, and sends to one address", () => {
+    const js = readFileSync(join(out, "beta.js"), "utf8");
+    expect(js.split("fetch(").length - 1).toBe(1);
+    expect(js).toContain("fetch('/api/beta'");
+    expect(js).toContain("if(status===200)return sent()");
+    expect(js).not.toMatch(/localStorage|document\.cookie|sendBeacon|XMLHttpRequest/);
+  });
+
+  it("is linked from nowhere yet", () => {
+    for (const f of readdirSync(out, { recursive: true }).map(String).filter((n) => /\.html$|sitemap\.xml$|^llms\.txt$/.test(n) && n !== "beta.html")) {
+      expect(readFileSync(join(out, f), "utf8"), f).not.toMatch(/href="\/beta"|penthera\.org\/beta</);
+    }
+  });
+});

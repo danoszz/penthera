@@ -874,6 +874,8 @@ describe("site headers", () => {
       "https://www.penthera.org/_vercel/insights/", "https://www.penthera.org/_vercel/speed-insights/",
       // And the live check, on the same site: POST /api/check.
       "https://penthera.org/api/check", "https://www.penthera.org/api/check",
+      // And the sign-up form of /beta: POST /api/beta.
+      "https://penthera.org/api/beta", "https://www.penthera.org/api/beta",
     ].sort());
     expect(csp).toContain("frame-ancestors 'none'");
     expect(csp).toContain("default-src 'none'");

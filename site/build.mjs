@@ -659,6 +659,16 @@ export async function buildSite({ out = join(SITE, "dist"), engine, blogDir = jo
     writeFileSync(join(OUT, f), stickers(smart(html), url).replace(/<main\b/, `${siteRail({ url: url === "/" ? "/" : url.replace(/\/$/, ""), stars: values.STARS, blog: posts.published.length > 0 })}\n$&`));
   }
 
+  // /beta: the sign-up page of Safety Sanctuary. One full screen of its own, so
+  // it comes after the rail and has no footer. Nothing links it until it opens.
+  {
+    const src = (f) => readFileSync(join(SITE, "beta", f), "utf8");
+    writeFileSync(join(OUT, "beta.css"), src("beta.css"));
+    writeFileSync(join(OUT, "beta.js"), `const SEA=${JSON.stringify(src("sea.wgsl"))},DRAW=${JSON.stringify(src("draw.wgsl"))};\n${src("app.js")}`);
+    writeFileSync(join(OUT, "beta.html"), fill(src("page.html"), values, "beta/page.html")
+      .replace(/(href|src)="\/(beta\.(?:css|js))"/g, (m, attr, f) => `${attr}="/${f}?v=${hash(readFileSync(join(OUT, f)))}"`));
+  }
+
   const total = readdirSync(OUT, { recursive: true }).map((f) => join(OUT, f)).filter((f) => statSync(f).isFile()).reduce((n, f) => n + statSync(f).size, 0);
   writeFileSync(join(OUT, "build.json"), JSON.stringify({ version, ...values, bytes: total }, null, 2) + "\n");
   console.log(`${posix(relative(process.cwd(), OUT)) || "."}: check.js ${values.CHECK_KB} KB, ${values.RULES} pack rules (${values.PACKS}), ${kb(total)} KB in all, ${Date.now() - t0} ms`);
