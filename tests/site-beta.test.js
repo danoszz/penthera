@@ -134,6 +134,14 @@ describe("/beta", () => {
     expect(page).not.toMatch(/linearGradient|<audio/);
   });
 
+  it("is white: black words on a white ground, with the same white behind the live picture", () => {
+    const css = readFileSync(join(out, "beta.css"), "utf8"), js = readFileSync(join(out, "beta.js"), "utf8");
+    expect(css).toMatch(/color:var\(--ink\);background:#fff/);
+    expect(css).toContain("color-scheme:light");
+    expect(js).toContain("clearValue:[1,1,1,1]");
+    expect(page).toContain('<meta name="theme-color" content="#ffffff">');
+  });
+
   it("is linked from nowhere yet", () => {
     for (const f of readdirSync(out, { recursive: true }).map(String).filter((n) => /\.html$|sitemap\.xml$|^llms\.txt$/.test(n) && n !== "beta.html")) {
       expect(readFileSync(join(out, f), "utf8"), f).not.toMatch(/href="\/beta"|penthera\.org\/beta</);

@@ -35,7 +35,7 @@ const Sea=(()=>{
  function frame(dt){if(!ready)return;t+=dt;const e=calmly?1:1-Math.exp(-dt*1.5);open+=(goal-open)*(calmly?1:1-Math.exp(-dt*1.25));calm+=(goal-calm)*e;
   U.set([cols,rows,cw,ch,view[0],view[1],view[2],t,...quiet,open,calm,GL.length,.1]);for(let i=0;i<4;i++)U.set(hits[i]||[0,0,0,1],16+i*4);hits=hits.slice(4);dev.queue.writeBuffer(ub,0,U);
   const en=dev.createCommandEncoder(),p=en.beginComputePass();p.setBindGroup(0,bind);const go=(n,x,y)=>{p.setPipeline(pipes[n]);p.dispatchWorkgroups(Math.ceil(x/8),Math.ceil(y/8))};if(dt)for(let i=0;i<1;i++){go('ripple',192,192);go('settle',192,192)}go('paint',cols*2,rows*3);go('choose',cols,rows);p.end();
-  const q=en.beginRenderPass({colorAttachments:[{view:ctx.getCurrentTexture().createView(),loadOp:'clear',clearValue:[0,0,0,1],storeOp:'store'}]});q.setPipeline(pipes.draw);q.setBindGroup(0,bind2);q.draw(3);q.end();dev.queue.submit([en.finish()])}
+  const q=en.beginRenderPass({colorAttachments:[{view:ctx.getCurrentTexture().createView(),loadOp:'clear',clearValue:[1,1,1,1],storeOp:'store'}]});q.setPipeline(pipes.draw);q.setBindGroup(0,bind2);q.draw(3);q.end();dev.queue.submit([en.finish()])}
  function loop(now){if(!run||!ready)return;raf=requestAnimationFrame(loop);if(busy||now-last<31)return;const dt=Math.min(.05,(now-last)/1000);last=now;busy=true;frame(dt);dev.queue.onSubmittedWorkDone().then(()=>busy=false,()=>busy=false)}
  /* where the pointer touches the water */
  function touch(x,y,f){const b=room.getBoundingClientRect(),qx=(x-b.left-b.width*view[0])/b.height,qy=(y-b.top-b.height*view[1])/b.height;if(qy<.012)return;const k=2.7/qy;hits.push([qx*k,k*1.25*view[2]-11,f,5]);if(hits.length>8)hits.shift()}
