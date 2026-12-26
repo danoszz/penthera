@@ -35,6 +35,8 @@ export default [
     },
   },
   { files: ["src/ui/static/**", "site/check/**", "site/theme.js", "site/track.js", "site/pro.js", "site/gopro.js"], languageOptions: { globals: { ...globals.browser } } },
+  // /beta draws with WebGPU; site/build.mjs puts its two shaders in front as SEA and DRAW.
+  { files: ["site/beta/app.js"], languageOptions: { sourceType: "script", globals: { ...globals.browser, SEA: "readonly", DRAW: "readonly", GPUBufferUsage: "readonly", GPUShaderStage: "readonly", GPUTextureUsage: "readonly", webkitAudioContext: "readonly" } } },
   { files: ["site/theme.js", "site/track.js", "site/pro.js", "site/gopro.js"], languageOptions: { sourceType: "script" } },
   { files: ["**/*.cjs"], languageOptions: { sourceType: "commonjs" } },
   // The Vercel integration server logs only through its redacting logger.

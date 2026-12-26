@@ -21,7 +21,8 @@ beforeAll(async () => {
   try { await buildSite({ out, drafts: false }); } finally {
     if (stars === undefined) delete process.env.PENTHERA_SITE_STARS; else process.env.PENTHERA_SITE_STARS = stars;
   }
-  pages = readdirSync(out, { recursive: true }).map(String).filter((f) => f.endsWith(".html"));
+  // /beta is one full screen of its own, without rail or footer (tests/site-beta.test.js).
+  pages = readdirSync(out, { recursive: true }).map(String).filter((f) => f.endsWith(".html") && f !== "beta.html");
 }, 180_000);
 
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
