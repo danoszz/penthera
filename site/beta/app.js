@@ -1,6 +1,6 @@
 /* /beta: a sea of characters on WebGPU, its sound, and the sign-up form. SEA and DRAW are the two shaders; site/build.mjs puts them in front. */
 const $=s=>document.querySelector(s),Q=new URLSearchParams(location.search),calmly=matchMedia('(prefers-reduced-motion:reduce)').matches;
-const room=$('.room'),form=$('form'),done=$('.done'),err=$('#err'),mail=$('#e'),cv=$('canvas');
+const room=$('.room'),form=$('#join'),done=$('.done'),err=$('#err'),mail=$('#e'),cv=$('canvas');
 
 /* ---------- the sea ---------- */
 const tall=()=>matchMedia('(max-width:899px),(max-aspect-ratio:11/10)').matches;
@@ -78,10 +78,19 @@ let still=false;$('#mov').onclick=e=>{still=!still;Sea.pause(still);e.currentTar
 function sent(quietly){form.hidden=true;done.hidden=false;if(!quietly){Sea.open();Sound.open();done.focus({preventScroll:true})}}
 const tell=(text,invalid,address)=>{err.textContent=text;if(address){const a=document.createElement('a');a.href='mailto:daan@penthera.org?subject=Safety%20Sanctuary%20beta';a.textContent='daan@penthera.org';err.append(' ',a)}err.hidden=!text;mail.setAttribute('aria-invalid',!!invalid)};
 const BAD='That doesn’t look like an email address yet',DOWN='The list doesn’t answer right now, so nothing was saved. Try again later, or write to',go=form.querySelector('.row button');
+const post=async body=>{try{return(await fetch('/api/beta',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(12000)})).status}catch{return 0/* no answer: the page says so */}};
 form.addEventListener('submit',async e=>{e.preventDefault();if(go.disabled)return;if(!fine()){tell(BAD,true);mail.focus();return}tell('');go.disabled=true;
- let status=0;try{status=(await fetch('/api/beta',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:mail.value.trim()}),signal:AbortSignal.timeout(12000)})).status}catch{/* no answer: told below */}
+ const status=await post({email:mail.value.trim()});
  go.disabled=false;if(status===200)return sent();if(status===400){tell(BAD,true);mail.focus()}else if(status===429)tell('That was a lot of tries. Wait a minute, and press it again');else tell(DOWN,false,true)});
 const fine=()=>/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(mail.value.trim());
+const claim=$('#claim'),user=$('#u'),uerr=$('#uerr'),held=$('#held'),take=claim.querySelector('button'),NAME=/^@?[a-z][a-z0-9_]{2,19}$/i;
+const note=(text,bad)=>{uerr.textContent=text;uerr.hidden=!text;user.setAttribute('aria-invalid',!!bad)};
+claim.addEventListener('submit',async e=>{e.preventDefault();if(take.disabled)return;const name=user.value.trim().replace(/^@/,'').toLowerCase();
+ if(!NAME.test(name)){note('Use 3 to 20 letters, digits or _, and start with a letter',true);user.focus();return}note('');take.disabled=true;
+ const status=await post({email:mail.value.trim(),username:name});take.disabled=false;
+ if(status===200){claim.hidden=true;held.textContent='We’re holding @'+name+' for you';held.hidden=false;Sea.drop(1);Sound.open();held.focus({preventScroll:true})}
+ else if(status===409){note('@'+name+' is taken. Try another one',true);user.focus()}else if(status===429)note('That was a lot of tries. Wait a minute, and press it again');else note('Your place is saved, but the name isn’t yet. Try it again later')});
+user.addEventListener('input',()=>{if(!uerr.hidden)note('');Sound.key();Sea.drop(.05)});
 mail.addEventListener('input',()=>{if(!err.hidden&&fine())tell('');Sound.key();Sea.drop(.05)});
 let lx=0,ly=0;addEventListener('pointermove',e=>{document.querySelectorAll('.plate').forEach(p=>{const r=p.getBoundingClientRect();p.style.setProperty('--lx',e.clientX-r.left+'px');p.style.setProperty('--ly',e.clientY-r.top+'px')});const d=Math.hypot(e.clientX-lx,e.clientY-ly);if(d<9)return;lx=e.clientX;ly=e.clientY;Sea.touch(lx,ly,Math.min(.05,d*.0012))});
 const part=e=>e.target.closest?.('button,a,input,summary');let over=null;const parts=[...document.querySelectorAll('button,a,input,summary')];
