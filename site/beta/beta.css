@@ -7,7 +7,7 @@ body{font:400 20px/1.4 var(--big);color:var(--paper);background:#000;-webkit-fon
 canvas{position:absolute;inset:0;width:100%;height:100%;opacity:0;transition:opacity 1.2s}canvas.on{opacity:1}
 /* our P, a thin line, and the name */
 header{position:relative;z-index:2;display:flex;justify-content:space-between;align-items:flex-start;padding:34px 48px 0}
-.name{display:flex;align-items:center;gap:22px}.name svg{display:block;width:auto}.name .p{height:76px}.name .s{height:66px}.name i{width:1px;height:76px;background:linear-gradient(#fff0,#ffffff8c 18%,#ffffff8c 82%,#fff0)}
+.name{color:#fff;display:flex;align-items:center;gap:22px}.name svg{display:block;width:auto}.name .p{height:76px}.name .s{height:66px}.name i{width:1px;height:76px;background:linear-gradient(#fff0,#ffffff8c 18%,#ffffff8c 82%,#fff0)}
 /* metal and glass, as on the website: square corners, one light from above */
 .plate{position:relative;background:radial-gradient(420px circle at var(--lx) var(--ly),#ffffff38,#fff0 72%),linear-gradient(180deg,#ffffff1f,#ffffff0a 60%,#ffffff12);-webkit-backdrop-filter:blur(18px) saturate(1.5);backdrop-filter:blur(18px) saturate(1.5);box-shadow:inset 0 0 0 1px #ffffff2e,inset 0 1px 0 #ffffff66,0 24px 60px -24px #000}
 .plate::before{content:"";position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(180deg,#ffffff09 0 1px,#0000 1px 3px)}

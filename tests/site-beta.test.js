@@ -127,6 +127,13 @@ describe("/beta", () => {
     expect(js).not.toMatch(/localStorage|document\.cookie|sendBeacon|XMLHttpRequest/);
   });
 
+  it("makes its sound itself, with a button to turn it off, and keeps the logo flat", () => {
+    const js = readFileSync(join(out, "beta.js"), "utf8");
+    expect(js).not.toMatch(/new Audio\(|decodeAudioData|\.(?:mp3|wav|ogg|m4a)\b/);
+    expect(page).toMatch(/<button[^>]*id="snd"/);
+    expect(page).not.toMatch(/linearGradient|<audio/);
+  });
+
   it("is linked from nowhere yet", () => {
     for (const f of readdirSync(out, { recursive: true }).map(String).filter((n) => /\.html$|sitemap\.xml$|^llms\.txt$/.test(n) && n !== "beta.html")) {
       expect(readFileSync(join(out, f), "utf8"), f).not.toMatch(/href="\/beta"|penthera\.org\/beta</);
