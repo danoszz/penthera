@@ -13,8 +13,8 @@
  * `partly` is true when some of the app's own code is in a language or folder we don't read.
  *
  * Known limit: one in 256 changes in what we missed keeps the same number. More room would tell us
- * more about somebody's files, so we don't take it. And a password in a plain text file, such as a
- * README, isn't always found, so the app never calls a password closed by itself.
+ * more about somebody's files, so we don't take it. And the scan doesn't find every password in a
+ * plain text file, such as a README, so the app never calls a password closed by itself.
  */
 import { createHash } from "node:crypto";
 import { kindOf } from "./kinds.mjs";

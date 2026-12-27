@@ -25,8 +25,8 @@ const scan = () => new Promise((done) => {
 const exitCode = await scan();
 const engine = (await attempt(() => JSON.parse(readFileSync(join(engineDir, "package.json"), "utf8")).version)) ?? "0.0.0";
 const from = (file) => attempt(() => import(pathToFileURL(join(engineDir, file)).href));
-const bucketOf = (await from("src/report/counts.js"))?.bucketOf, fileCoverage = (await from("lib/coverage.js"))?.fileCoverage;
-const unread = await attempt(() => { const { files } = fileCoverage(".", {}); return unreadText(".", (rel) => files.get(rel)?.secrets === "examined"); });
+const bucketOf = (await from("src/report/counts.js"))?.bucketOf;
+const unread = await attempt(async () => unreadText(".", { ...(await from("lib/coverage.js")), ...(await from("lib/whitebox/secrets.js")) }));
 const report = await attempt(() => JSON.parse(readFileSync(reportFile, "utf8")));
 const note = (await attempt(() => buildNote(report, { engine, bucketOf, exitCode, unread }))) ?? { v: 1, engine: "0.0.0", outcome: "couldnt", why: "report" };
 const body = JSON.stringify({ app: APP, ...note });
