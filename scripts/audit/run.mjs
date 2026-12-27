@@ -122,7 +122,13 @@ const BENCH_MAX_DROP = 0.02;
 // (1,349,786 / 3,880,070 / 375, npm pack on the branch). Room is kept for the rest
 // of the 2.6 batch. Was 1_300_000 / 3_700_000 / 370. Same standing rule (under 5 MB
 // unpacked).
-const PACK_BUDGET = { packedBytes: 1_400_000, unpackedBytes: 4_000_000, files: 385 };
+// Raised for 2.7 (25 Dec 2026): the branch packs 1,425,712 B and 4,108,450 B
+// unpacked in 384 files (npm pack on feat/read-more-projects). Most of the growth is
+// the address and path rules for JavaScript and Python (lib/whitebox/url-sinks.js,
+// py-addresses.js, ways.js) and the storage bucket rule (supabase-storage.js), about
+// 110 KB unpacked together. Room is kept for the 2.7.0 changelog section. Was
+// 1_400_000 / 4_000_000 / 385. Same standing rule (under 5 MB unpacked).
+const PACK_BUDGET = { packedBytes: 1_475_000, unpackedBytes: 4_250_000, files: 390 };
 
 /** Paths the npm package may contain. Anything else fails the packaging gate. */
 const PACK_ALLOW = [

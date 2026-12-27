@@ -158,7 +158,7 @@ describe("rung 1: does a rule agree?", () => {
         needsValidation("a1", "Hardcoded AWS key", "config/aws.js", 1),
         needsValidation("a2", "Hardcoded API key", "lib/clean.js", 1),
         confirmed("a3", "Stored XSS via innerHTML", "app/api/render/route.js", 2),
-        needsValidation("a4", "SQL injection in q()", "lib/db.js", 2),
+        needsValidation("a4", "Race condition in q()", "lib/db.js", 2),
         needsValidation("a5", "SQL injection", "lib/missing.js", 1),
         needsValidation("a6", "SQL injection", "lib/db.js", 99),
         needsValidation("a7", "Command injection", "escape.js", 1),
@@ -169,7 +169,7 @@ describe("rung 1: does a rule agree?", () => {
       expect(by.a2.reason).toMatch(/does not mean the finding is wrong/);
       expect(by.a3.status).toBe("confirmed-by-rule");
       expect(by.a4).toMatchObject({ status: "unverified" });
-      expect(by.a4.reason).toMatch(/no rule for sql injection/);
+      expect(by.a4.reason).toMatch(/no rule for race condition/);
       expect(by.a5.status).toBe("location-not-found");
       expect(by.a6.status).toBe("location-not-found");
       expect(by.a6.reason).toMatch(/3 lines/);
@@ -189,11 +189,22 @@ describe("rung 1: does a rule agree?", () => {
     });
   }));
 
+  it("takes a finding of the rule for that class, and never a note about a checked value", () => withTempDir("penthera-verify-", async (root) => {
+    repo(root);
+    const of = async (severity) => {
+      const scanRepo = async () => ({ findings: [{ severity, title: "ssrf in lib/db.js", category: "code-pattern", pattern: "ssrf", file: "lib/db.js" }] });
+      const r = await verifyCandidates(root, candidates([needsValidation("a1", "Server-side request forgery", "lib/db.js", 1)]), { scanners: { scanRepo, scanAgents: vi.fn() } });
+      return r.candidates[0].verification.status;
+    };
+    expect(await of("high")).toBe("confirmed-by-rule");
+    expect(await of("info")).toBe("unverified");
+  }));
+
   it("runs only the rule families the candidates need", () => withTempDir("penthera-verify-", async (root) => {
     repo(root);
     const scanRepo = vi.fn(async () => ({ findings: [] }));
     const scanAgents = vi.fn(async () => ({ findings: [] }));
-    await verifyCandidates(root, candidates([needsValidation("a1", "SQL injection", "lib/db.js", 1)]), { scanners: { scanRepo, scanAgents } });
+    await verifyCandidates(root, candidates([needsValidation("a1", "Race condition", "lib/db.js", 1)]), { scanners: { scanRepo, scanAgents } });
     expect(scanRepo).not.toHaveBeenCalled();
     expect(scanAgents).not.toHaveBeenCalled();
     await verifyCandidates(root, candidates([needsValidation("a1", "MCP server runs unpinned package", ".mcp.json", 1)]), { scanners: { scanRepo, scanAgents } });
