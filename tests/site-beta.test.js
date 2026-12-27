@@ -9,7 +9,7 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { buildSite } from "../site/build.mjs";
-import { KEY, cleanEmail, createHandler, store } from "../api/beta.mjs";
+import { KEY, NAMES, cleanEmail, cleanName, createHandler, store } from "../api/beta.mjs";
 
 const ENV = { KV_REST_API_URL: "https://store.invalid", KV_REST_API_TOKEN: "test-token" };
 let visitor = 0;
@@ -86,6 +86,33 @@ describe("POST /api/beta", () => {
     expect(s.calls).toHaveLength(5);
   });
 
+  it("holds a username for the first who asks, in a list of its own", async () => {
+    const s = stub();
+    const r = await ask(createHandler({ env: ENV, fetch: s.fetch }), { body: { email: "you@example.com", username: " @Some_One1 " } });
+    expect([r.status, r.body]).toEqual([200, { ok: true }]);
+    expect(s.calls.map((c) => c.command)).toEqual([["HSETNX", NAMES, "some_one1", "you@example.com"]]);
+    const taken = await ask(createHandler({ env: ENV, fetch: stub(() => ({ result: 0 })).fetch }), { body: { email: "other@example.com", username: "some_one1" } });
+    expect(taken.status).toBe(409);
+    expect(JSON.stringify(taken.body)).not.toMatch(/@example/);
+  });
+
+  it("refuses names that are ours, too short or not plain letters, without asking the store", async () => {
+    const s = stub();
+    const h = createHandler({ env: ENV, fetch: s.fetch });
+    for (const username of ["", "ab", "1abc", "a b c", "p\u0435nthera", "a".repeat(21), "x\ny", "../abc", null, 5, ["abc"], {}]) expect((await ask(h, { body: { email: "a@b.co", username } })).status, String(username)).toBe(400);
+    for (const username of ["admin", "Penthera", "@support", "verified"]) expect((await ask(h, { body: { email: "a@b.co", username } })).status, username).toBe(409);
+    expect((await ask(h, { body: { email: "nope", username: "goodname" } })).status).toBe(400);
+    expect(s.calls).toHaveLength(0);
+    expect(cleanName("Good_name9")).toBe("good_name9");
+  });
+
+  it("limits how many names one visitor tries, apart from the sign-up itself", async () => {
+    const h = createHandler({ env: ENV, fetch: stub().fetch }), ip = "203.0.113.10";
+    for (let i = 0; i < 8; i++) expect((await ask(h, { ip, body: { email: "a@b.co", username: `name${i}` } })).status).toBe(200);
+    expect((await ask(h, { ip, body: { email: "a@b.co", username: "name9" } })).status).toBe(429);
+    expect((await ask(h, { ip })).status).toBe(200);
+  });
+
   it("needs both the store's address and its token", () => {
     expect(store({ KV_REST_API_URL: "https://x" })).toBeNull();
     expect(store(ENV)).toEqual({ url: "https://store.invalid", token: "test-token" });
@@ -124,7 +151,23 @@ describe("/beta", () => {
     expect(js.split("fetch(").length - 1).toBe(1);
     expect(js).toContain("fetch('/api/beta'");
     expect(js).toContain("if(status===200)return sent()");
+    expect(js).toContain("if(status===200){claim.hidden=true");
     expect(js).not.toMatch(/localStorage|document\.cookie|sendBeacon|XMLHttpRequest/);
+  });
+
+  it("makes its sound itself, with a button to turn it off, and keeps the logo flat", () => {
+    const js = readFileSync(join(out, "beta.js"), "utf8");
+    expect(js).not.toMatch(/new Audio\(|decodeAudioData|\.(?:mp3|wav|ogg|m4a)\b/);
+    expect(page).toMatch(/<button[^>]*id="snd"/);
+    expect(page).not.toMatch(/linearGradient|<audio/);
+  });
+
+  it("is white: black words on a white ground, with the same white behind the live picture", () => {
+    const css = readFileSync(join(out, "beta.css"), "utf8"), js = readFileSync(join(out, "beta.js"), "utf8");
+    expect(css).toMatch(/color:var\(--ink\);background:#fff/);
+    expect(css).toContain("color-scheme:light");
+    expect(js).toContain("clearValue:[1,1,1,1]");
+    expect(page).toContain('<meta name="theme-color" content="#ffffff">');
   });
 
   it("is linked from nowhere yet", () => {

@@ -1,10 +1,17 @@
 /**
  * POST /api/beta  {"email": "you@example.com"}
+ * POST /api/beta  {"email": "you@example.com", "username": "yourname"}
  *
  * The sign-up list of penthera.org/beta. It keeps the address and the day it
  * came in, in one Redis hash (Upstash, over its REST API), and nothing else: no
  * IP address, no referrer, no log line. The answer is the same for a new address
  * and for one that was already there, so nobody can use it to look somebody up.
+ *
+ * The second form comes after the first one and is optional. It holds a username
+ * for that address, in a second hash: the first to ask gets it. Nobody has proved
+ * yet that the address is theirs, so a name only becomes an account's when the
+ * person answers our email. A username is meant to be public, so "taken" may be
+ * said out loud. The address it belongs to never is.
  *
  * The store comes from the environment (Vercel sets both names when it is
  * connected). Without it every request gets a 503, and the page says that
@@ -13,8 +20,19 @@
 import { limited, visitorKey } from "./_lib/limit.mjs";
 
 export const KEY = "beta:list";
+export const NAMES = "beta:names";
 const LIMITS = [{ window: 60_000, max: 5 }, { window: 86_400_000, max: 20 }];
+const NAME_LIMITS = [{ window: 60_000, max: 8 }, { window: 86_400_000, max: 40 }];
 const MAX_BODY = 1024;
+/** Ours, or an address on a site that a person shouldn't stand on. */
+const RESERVED = new Set("about account accounts abuse admin administrator api app apps assets auth badge beta billing blog contact dashboard demo docs everyone founder help hello home legal login logout mail me media moderator news null official owner penthera postmaster press pricing privacy pro report reports root safe safety sanctuary security settings signin signup staff static status support system team terms test trust undefined user users verified webmaster www you".split(" "));
+
+/** The username as we keep it, or null: 3 to 20 letters, digits or _, starting with a letter. Plain a to z, so two names can't look the same. */
+export function cleanName(value) {
+  if (typeof value !== "string") return null;
+  const name = value.trim().replace(/^@/, "").toLowerCase();
+  return /^[a-z][a-z0-9_]{2,19}$/.test(name) ? name : null;
+}
 
 /** The address as we keep it, or null. Not a full RFC check: a mail server decides that. */
 export function cleanEmail(value) {
@@ -53,27 +71,32 @@ export function createHandler({ env = process.env, fetch: call = fetch, now = Da
     if (req.method !== "POST") return send(res, 405, { error: "Use POST." }, { Allow: "POST" });
     // JSON only: a form on another site can't send this without asking the browser first.
     if (!/^application\/json\b/i.test(String(req.headers["content-type"] || ""))) return send(res, 415, { error: "Send JSON." });
-    let email = null;
-    try { email = cleanEmail((await readBody(req))?.email); } catch { /* not JSON, or too large: no address */ }
+    let body = null;
+    try { body = await readBody(req); } catch { /* not JSON, or too large: no address */ }
+    const email = cleanEmail(body?.email);
     if (!email) return send(res, 400, { error: "That is not an email address." });
+    const claim = body.username !== undefined, name = claim ? cleanName(body.username) : null;
+    if (claim && !name) return send(res, 400, { error: "A username has 3 to 20 letters, digits or _, and starts with a letter." });
 
     const who = visitorKey(String(req.headers["x-forwarded-for"] || req.socket?.remoteAddress || "").split(",")[0].trim());
-    const rule = limited(LIMITS.map((l) => [`beta:${l.window}:${who}`, l]), now());
+    const rule = limited((claim ? NAME_LIMITS : LIMITS).map((l) => [`beta${claim ? "-name" : ""}:${l.window}:${who}`, l]), now());
     if (rule) return send(res, 429, { error: "Too many tries." }, { "Retry-After": String(rule.retryAfter) });
 
+    if (claim && RESERVED.has(name)) return send(res, 409, { error: "That name is taken." });
     const db = store(env);
     if (!db) return send(res, 503, { error: "The list is not open." });
     try {
       const r = await call(db.url, {
         method: "POST",
         headers: { Authorization: `Bearer ${db.token}`, "Content-Type": "application/json" },
-        body: JSON.stringify(["HSETNX", KEY, email, new Date(now()).toISOString().slice(0, 10)]),
+        body: JSON.stringify(claim ? ["HSETNX", NAMES, name, email] : ["HSETNX", KEY, email, new Date(now()).toISOString().slice(0, 10)]),
         signal: AbortSignal.timeout(8000),
         redirect: "error",
       });
       const answer = await r.json();
       // 1 is new, 0 was there already. Anything else was not saved.
       if (!r.ok || (answer.result !== 0 && answer.result !== 1)) throw new Error("not saved");
+      if (claim && answer.result === 0) return send(res, 409, { error: "That name is taken." });
     } catch {
       return send(res, 502, { error: "The list did not answer." });
     }

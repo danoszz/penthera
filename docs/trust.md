@@ -90,12 +90,12 @@ network blocked and once with it allowed, on macOS and Ubuntu
 - **penthera.org:** page views and a few named events, counted without
   cookies. The live check stores nothing it fetched
   ([terms](live-check-terms.md)). The sign-up form at /beta keeps your email
-  address and the day you sent it ([privacy](privacy.md)).
+  address, the day you sent it and a username if you claim one ([privacy](privacy.md)).
 
 ## Who runs penthera.org
 
 - **Vercel:** hosting, the live check, cookieless page counts.
-- **Upstash:** the list of email addresses from the sign-up form at /beta.
+- **Upstash:** the list of email addresses and claimed usernames from the sign-up form at /beta.
 - **GitHub:** source code, CI, releases, security advisories.
 - **npm:** the package registry.
 - **Google Workspace:** email for daan@penthera.org.
