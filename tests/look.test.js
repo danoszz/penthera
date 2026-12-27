@@ -1,6 +1,6 @@
 // The daily look (look/): from a report to a note without a single name in it, and the script as GitHub runs it.
 import { execFile } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -12,7 +12,7 @@ const ROOT = new URL("..", import.meta.url).pathname;
 const APP = "a".repeat(24);
 const family = (id, examined, skipped = {}) => ({ id, ran: true, examined, skipped });
 const report = (more = {}) => ({ modes: ["repo"], errors: [], coverage: { truncated: false, families: [family("secrets", 3, { "type-not-read": 2 }), family("code-sinks", 1)] }, findings: [], brief: { verdict_id: "clean" }, ...more });
-const note = (r, more = {}) => buildNote(r, { engine: "2.6.1", exitCode: 0, bucketOf: () => ({ bucket: "act" }), ...more });
+const note = (r, more = {}) => buildNote(r, { engine: "2.6.1", exitCode: 0, unread: 5, bucketOf: () => ({ bucket: "act" }), ...more });
 
 describe("the note", () => {
   it("holds counts and our own ids, never a word from the project", () => {
@@ -20,7 +20,7 @@ describe("the note", () => {
     const coverage = { ...report().coverage, excludedDirs: ["very-secret-folder"], families: [...report().coverage.families, family("customer-part", 1)] };
     expect(kindOf(nasty)).toBe("other");
     expect(note(report({ findings: [nasty], coverage }))).toEqual({
-      v: 1, engine: "2.6.1", outcome: "looked", read: ["secrets", "code-sinks"], partly: false, missed: expect.any(Number), aside: 0, unread: 2, database: 0, kinds: { other: [1, 1] },
+      v: 1, engine: "2.6.1", outcome: "looked", read: ["secrets", "code-sinks"], partly: false, missed: expect.any(Number), aside: 0, unread: 5, kinds: { other: [1, 1] },
     });
     expect(new Set(KIND_IDS).size).toBe(KIND_IDS.length);
   });
@@ -29,7 +29,7 @@ describe("the note", () => {
     const only = (...families) => report({ modes: ["repo", "agents"], coverage: { truncated: false, families } });
     const cases = [
       ["report", null], ["report", {}], ["report", report({ modes: ["agents"] })], ["report", report({ coverage: null })], ["report", report({ findings: [null] })],
-      ["engine", report(), { exitCode: 137 }], ["engine", report(), { exitCode: -1 }], ["engine", report(), { bucketOf: undefined }],
+      ["engine", report(), { exitCode: 137 }], ["engine", report(), { exitCode: -1 }], ["engine", report(), { bucketOf: undefined }], ["engine", report(), { unread: null }],
       ["incomplete", report({ errors: ["x"] })], ["incomplete", report({ findings: [{ title: "Repo could not be checked", category: "config", source: "repo-scan" }] })],
       ["too-big", report({ coverage: { ...report().coverage, truncated: true } })], ["nothing", report({ brief: { verdict_id: "none" } })],
       ["nothing", only(family("secrets", 0))], ["nothing", only(family("secrets", 9), family("code-sinks", 0))],
@@ -83,13 +83,22 @@ describe("the script, with a real scan and a stand-in for GitHub and the app", (
     expect(JSON.stringify(got[0].note)).not.toMatch(/orders|route\.js|shop|SELECT/);
     expect(out).not.toMatch(/"sql"|orders/);
 
-    put(root, "lib/pay.js", `export const stripe = new Stripe("sk_live_${"51Hq8ZkLmNpRtVwXyAbCdEfGh"}");\n`);
+    // A key that moves to a file we don't search changes the number, a new picture doesn't.
+    const key = `export const stripe = new Stripe("sk_live_${"51Hq8ZkLmNpRtVwXyAbCdEfGh"}");\n`;
+    put(root, "lib/pay.js", key);
+    put(root, "index.html", "<script>let a = 1</script>\n");
     await look(root);
-    renameSync(join(root, "lib/pay.js"), join(root, "lib/pay.js.bak"));
+    put(root, "logo.png", Buffer.from([137, 80, 78, 71, 0, 1]));
     await look(root);
-    const [, open, moved] = got.map((g) => g.note);
+    put(root, "lib/pay.js", "export const stripe = 1;\n");
+    put(root, "index.html", `<script>${key}</script>\n`);
+    const last = await look(root);
+    const [, open, picture, moved] = got.map((g) => g.note);
     expect(open.kinds.key).toEqual([1, 1]);
-    expect([moved.kinds.key, moved.unread]).toEqual([undefined, open.unread + 1]);
+    expect(picture.unread).toBe(open.unread);
+    expect(moved.kinds.key).toBeUndefined();
+    expect(moved.unread).not.toBe(open.unread);
+    expect(last.out).toMatch(/who started this run/);
   }, 90_000);
 
   it("a copy of somebody's project stays green, a refused note turns red", async () => {

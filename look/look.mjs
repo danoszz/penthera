@@ -7,6 +7,7 @@ import { appendFileSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { buildNote } from "./note.mjs";
+import { unreadText } from "./unread.mjs";
 
 const { APP, SEND_TO, RUNNER_TEMP, GITHUB_STEP_SUMMARY, ENGINE_DIR } = process.env;
 const engineDir = ENGINE_DIR || join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -23,22 +24,26 @@ const scan = () => new Promise((done) => {
 
 const exitCode = await scan();
 const engine = (await attempt(() => JSON.parse(readFileSync(join(engineDir, "package.json"), "utf8")).version)) ?? "0.0.0";
-const bucketOf = (await attempt(() => import(pathToFileURL(join(engineDir, "src/report/counts.js")).href)))?.bucketOf;
+const from = (file) => attempt(() => import(pathToFileURL(join(engineDir, file)).href));
+const bucketOf = (await from("src/report/counts.js"))?.bucketOf, fileCoverage = (await from("lib/coverage.js"))?.fileCoverage;
+const unread = await attempt(() => { const { files } = fileCoverage(".", {}); return unreadText(".", (rel) => files.get(rel)?.secrets === "examined"); });
 const report = await attempt(() => JSON.parse(readFileSync(reportFile, "utf8")));
-const note = (await attempt(() => buildNote(report, { engine, bucketOf, exitCode }))) ?? { v: 1, engine: "0.0.0", outcome: "couldnt", why: "report" };
+const note = (await attempt(() => buildNote(report, { engine, bucketOf, exitCode, unread }))) ?? { v: 1, engine: "0.0.0", outcome: "couldnt", why: "report" };
 const body = JSON.stringify({ app: APP, ...note });
 
-// Everybody can read this log when the project is public, or becomes public later. So we don't print what is open.
-const shown = JSON.stringify({ app: APP, ...note, ...(note.kinds ? { kinds: "which kinds are open, and how many. Not printed, because others may read this log" } : {}) });
-console.log(`This is everything we send:\n${shown}`);
-if (GITHUB_STEP_SUMMARY) await attempt(() => appendFileSync(GITHUB_STEP_SUMMARY, `### Penthera looked at your app\n\nThis is everything we sent:\n\n\`\`\`json\n${shown}\n\`\`\`\n`));
+// Everybody can read this log when the project is public, or becomes public later. So we don't print what we found.
+const shown = JSON.stringify({ app: APP, ...note, ...(note.kinds ? { aside: "a count", kinds: "which kinds are open, and how many. Not printed, because others may read this log" } : {}) });
+const text = "This is the whole note we send:";
+const proof = "With it goes GitHub's signed proof of which project this is: its name, owner, branch and commit, and who started this run. We keep the name, the numbers of the project, its owner and this run, and the branch.";
+console.log(`${text}\n${shown}\n${proof}`);
+if (GITHUB_STEP_SUMMARY) await attempt(() => appendFileSync(GITHUB_STEP_SUMMARY, `### Penthera looked at your app\n\n${text}\n\n\`\`\`json\n${shown}\n\`\`\`\n\n${proof}\n`));
 
 async function send() {
-  const proof = await fetch(`${process.env.ACTIONS_ID_TOKEN_REQUEST_URL}&audience=${encodeURIComponent(SEND_TO)}`, {
+  const answer = await fetch(`${process.env.ACTIONS_ID_TOKEN_REQUEST_URL}&audience=${encodeURIComponent(SEND_TO)}`, {
     headers: { authorization: `Bearer ${process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN}` }, signal: AbortSignal.timeout(10_000),
   });
-  if (!proof.ok) return 0;
-  const { value } = await proof.json();
+  if (!answer.ok) return 0;
+  const { value } = await answer.json();
   const res = await fetch(SEND_TO, {
     method: "POST", redirect: "error", signal: AbortSignal.timeout(15_000),
     headers: { authorization: `Bearer ${value}`, "content-type": "application/json" }, body,

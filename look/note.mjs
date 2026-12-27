@@ -1,7 +1,7 @@
 /**
  * From a Penthera report to the short note we receive. Runs in the customer's own GitHub.
  *
- *   looked:   { v, engine, outcome: "looked", read: [parts], partly, missed, aside, unread, database, kinds: { id: [problems, fix-now] } }
+ *   looked:   { v, engine, outcome: "looked", read: [parts], partly, missed, aside, unread, kinds: { id: [problems, fix-now] } }
  *   couldn't: { v, engine, outcome: "couldnt", why }
  *
  * `missed` is one number from 0 to 255 that stands for everything this look didn't read. It tells us
@@ -9,13 +9,12 @@
  * from the list isn't proven to be closed.
  * `aside` counts serious findings in test, vendored and generated files. When it went up, a problem
  * may only have moved there.
- * `unread` counts the files where we didn't look for keys because of their type, `database` the
- * database files we did read. A key that is gone while `unread` went up may sit in a file we skip. A
- * table that is gone while `database` went down is still in the live database.
+ * `unread` is the same kind of number for the text we didn't search for keys (see unread.mjs).
  * `partly` is true when some of the app's own code is in a language or folder we don't read.
  *
  * Known limit: one in 256 changes in what we missed keeps the same number. More room would tell us
- * more about somebody's files, so we don't take it.
+ * more about somebody's files, so we don't take it. And a password in a plain text file, such as a
+ * README, isn't always found, so the app never calls a password closed by itself.
  */
 import { createHash } from "node:crypto";
 import { kindOf } from "./kinds.mjs";
@@ -44,10 +43,10 @@ function missedBy(report) {
   return createHash("sha256").update([...new Set(lines)].sort().join("\n")).digest()[0];
 }
 
-export function buildNote(report, { engine, bucketOf, exitCode }) {
+export function buildNote(report, { engine, bucketOf, exitCode, unread }) {
   const version = /^\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(engine) ? engine : "0.0.0";
   const couldnt = (why) => ({ v: 1, engine: version, outcome: "couldnt", why });
-  if (typeof bucketOf !== "function" || ![0, 1, 2].includes(exitCode)) return couldnt("engine");
+  if (typeof bucketOf !== "function" || ![0, 1, 2].includes(exitCode) || !Number.isInteger(unread)) return couldnt("engine");
   if (!report || typeof report !== "object" || !Array.isArray(report.findings) || !Array.isArray(report.modes)) return couldnt("report");
   if (!report.modes.includes("repo") || !Array.isArray(report.coverage?.families) || report.findings.some((f) => !f || typeof f !== "object")) return couldnt("report");
   if (report.errors?.length || failed(report, "repo")) return couldnt("incomplete");
@@ -59,8 +58,6 @@ export function buildNote(report, { engine, bucketOf, exitCode }) {
   if (report.modes.includes("deps") && !failed(report, "deps")) read.push("packages");
   if (report.modes.includes("agents") && !failed(report, "agents")) read.push("agents");
 
-  const secrets = report.coverage.families.find((f) => f?.id === "secrets"), tables = report.coverage.families.find((f) => f?.id === "supabase");
-  const unread = cap(secrets?.skipped?.["type-not-read"] ?? 0), database = cap(tables?.examined ?? 0);
   const partly = Boolean(report.coverage.unreadCode?.count || report.coverage.unreadOutput?.count || report.incomplete?.length);
 
   let aside = 0;
@@ -73,5 +70,5 @@ export function buildNote(report, { engine, bucketOf, exitCode }) {
     n[0] = cap(n[0] + 1);
     if (bucket === "act") n[1] = cap(n[1] + 1);
   }
-  return { v: 1, engine: version, outcome: "looked", read, partly, missed: missedBy(report), aside, unread, database, kinds };
+  return { v: 1, engine: version, outcome: "looked", read, partly, missed: missedBy(report), aside, unread, kinds };
 }
