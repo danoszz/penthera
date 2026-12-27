@@ -9,7 +9,7 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { buildSite } from "../site/build.mjs";
-import { KEY, NAMES, cleanEmail, cleanName, createHandler, store } from "../api/beta.mjs";
+import { KEY, MAX_ENTRIES, NAMES, cleanEmail, cleanName, createHandler, store } from "../api/beta.mjs";
 
 const ENV = { KV_REST_API_URL: "https://store.invalid", KV_REST_API_TOKEN: "test-token" };
 let visitor = 0;
@@ -27,10 +27,11 @@ async function ask(handler, { method = "POST", body = { email: "you@example.com"
   } finally { server.close(); }
 }
 
-/** A store that remembers what it was asked. */
+/** A store that remembers what it was asked: `calls` to write, `asked` for how full it is. */
 function stub(answer = () => ({ result: 1 }), ok = true) {
   const calls = [];
-  return { calls, fetch: async (url, init) => { calls.push({ url, init, command: JSON.parse(init.body) }); return { ok, json: async () => answer() }; } };
+  const asked = [];
+  return { calls, asked, fetch: async (url, init) => { const command = JSON.parse(init.body); (command[0] === "HLEN" ? asked : calls).push({ url, init, command }); return { ok, json: async () => answer(command) }; } };
 }
 
 describe("POST /api/beta", () => {
@@ -111,6 +112,24 @@ describe("POST /api/beta", () => {
     for (let i = 0; i < 8; i++) expect((await ask(h, { ip, body: { email: "a@b.co", username: `name${i}` } })).status).toBe(200);
     expect((await ask(h, { ip, body: { email: "a@b.co", username: "name9" } })).status).toBe(429);
     expect((await ask(h, { ip })).status).toBe(200);
+  });
+
+  it("closes when the list is full, before it looks anybody up", async () => {
+    for (const body of [{ email: "a@b.co" }, { email: "a@b.co", username: "goodname" }]) {
+      const s = stub((c) => ({ result: c[0] === "HLEN" ? MAX_ENTRIES : 1 }));
+      const r = await ask(createHandler({ env: ENV, fetch: s.fetch }), { body });
+      expect(r.status).toBe(503);
+      expect(s.asked.map((c) => c.command)).toEqual([["HLEN", body.username ? NAMES : KEY]]);
+      expect(s.calls).toHaveLength(0);
+    }
+  });
+
+  it("refuses a large body that the platform has already parsed", async () => {
+    const s = stub(), h = createHandler({ env: ENV, fetch: s.fetch });
+    const parsed = (req, res) => { req.body = { email: "a@b.co" }; return h(req, res); };
+    expect((await ask(parsed, { body: { email: "a@b.co", more: "x".repeat(5000) } })).status).toBe(400);
+    expect((await ask(parsed)).status).toBe(200);
+    expect(s.calls).toHaveLength(1);
   });
 
   it("needs both the store's address and its token", () => {

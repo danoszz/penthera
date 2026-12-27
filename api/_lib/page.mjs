@@ -11,6 +11,8 @@
  * on third-party files, mixed content, source map references and security.txt.
  */
 import { fetchBody, parseTarget, CheckError } from "./guard.mjs";
+import { siteKey } from "./site.mjs";
+import { sh } from "./quote.mjs";
 import { findSecretsInText } from "../../lib/whitebox/secrets.js";
 import { loadSnapshot } from "../../lib/retirejs.js";
 import { registrableDomain } from "../../src/utils/url.js";
@@ -114,6 +116,16 @@ export function makeBudget({ requests = LIMITS.requests, budgetMs = LIMITS.budge
   };
 }
 
+/**
+ * The live check loads what a page names, but where that redirects to is
+ * somebody's choice we can't check: a script could send us to a site that
+ * opted out. So a redirect to another site isn't followed, and the file counts
+ * as not read.
+ */
+function sameSiteOnly(u, start) {
+  if (siteKey(u.hostname) !== siteKey(new URL(start).hostname)) throw new CheckError("other_site", "A redirect to another site.", 0, "");
+}
+
 async function pool(items, n, fn) {
   const out = new Array(items.length);
   let i = 0;
@@ -145,7 +157,8 @@ export async function loadAssets(parsed, pageUrl, budget, opts = {}) {
     if (timeout < 500) return null;
     try {
       const res = await fetchBody(parseTarget(a.url, opts), {
-        ...opts, timeout, maxBytes: LIMITS.fileBytes, maxRedirects: 2, accept: "*/*", onHop: () => budget.hop(),
+        ...opts, timeout, maxBytes: LIMITS.fileBytes, maxRedirects: 2, accept: "*/*",
+        onHop: (u) => { if (opts.stayOnSite) sameSiteOnly(u, a.url); budget.hop(); },
       });
       return { ...a, status: res.status, headers: res.headers, body: res.status === 200 ? res.body : "", truncated: res.truncated };
     } catch {
@@ -159,7 +172,7 @@ export async function loadAssets(parsed, pageUrl, budget, opts = {}) {
 // ── Checks ───────────────────────────────────────────────────────────────
 
 const label = (url) => { const u = new URL(url); return u.pathname || "/"; };
-const curlBody = (url, pattern) => `curl -s ${url} | grep -Eo '${pattern}' | head`;
+const curlBody = (url, pattern) => `curl -s ${sh(url)} | grep -Eo '${pattern}' | head`;
 
 // Keys that a browser page is meant to carry when restricted by referrer
 // (Maps, Firebase). The same shape is used for Gemini keys, which must never
@@ -194,7 +207,7 @@ export function secretChecks(html, files, pageUrl) {
       : real.length ? "Possible secret in what the page sends" : "No secrets found in the page or its scripts",
     evidence: real.length ? show(real) : `Checked the page and ${scripts} same-site script${scripts === 1 ? "" : "s"} with Penthera's secret rules.`,
     fix: "Revoke and rotate the key now: anyone who loaded the page has it. Then move the call that needs it to your server, and keep the key in a server-side environment variable (not one prefixed NEXT_PUBLIC_, VITE_ or REACT_APP_, which are copied into the bundle).",
-    verify: real.length ? `curl -s ${real[0].url} | grep -c '${real[0].match.slice(0, 6).replace(/[^A-Za-z0-9_-]/g, "")}'` : `curl -s ${pageUrl} | head -c 300`,
+    verify: real.length ? `curl -s ${sh(real[0].url)} | grep -c '${real[0].match.slice(0, 6).replace(/[^A-Za-z0-9_-]/g, "")}'` : `curl -s ${sh(pageUrl)} | head -c 300`,
   }];
   if (pub.length) {
     checks.push({
@@ -202,7 +215,7 @@ export function secretChecks(html, files, pageUrl) {
       title: "Google API key in the page",
       evidence: show(pub),
       fix: "Maps and Firebase keys are meant to be in the page, but only when restricted. In Google Cloud console, limit this key to your own domains and to the APIs it needs. If it is a Gemini key, revoke it and call Gemini from your server.",
-      verify: `curl -s ${pub[0].url} | grep -c 'AIza'`,
+      verify: `curl -s ${sh(pub[0].url)} | grep -c 'AIza'`,
     });
   }
   return checks;
@@ -246,7 +259,7 @@ export function libraryChecks(html, parsed, files, pageUrl, { db: given } = {}) 
     return [{
       id: "libraries", category: "page", weight: 0, passed: false, severity: "info",
       title: "Library check did not run", evidence: "The vendored Retire.js data could not be read; this is not a clean result.",
-      fix: "Run npx penthera on your own machine for the library check.", verify: `curl -s ${pageUrl} | grep -Eo '<script[^>]+src=[^>]+>'`,
+      fix: "Run npx penthera on your own machine for the library check.", verify: `curl -s ${sh(pageUrl)} | grep -Eo '<script[^>]+src=[^>]+>'`,
     }];
   }
   const urls = parsed.assets.map((a) => a.url);
@@ -287,7 +300,7 @@ export function libraryChecks(html, parsed, files, pageUrl, { db: given } = {}) 
     evidence: bad.length ? bad.map(describe).join(" | ")
       : `${found.length ? `Found ${found.map((f) => `${f.name} ${f.version}`).join(", ")}. ` : ""}Checked script names and banners against the Retire.js data${date ? ` of ${date}` : ""}.`,
     fix: bad.length ? `Upgrade ${bad.map((f) => f.name).join(", ")} to the fixed version or later, rebuild and redeploy. If a plugin pins the old version, update or replace the plugin.` : "",
-    verify: bad.length ? `curl -s ${bad[0].where} | head -c 300` : "",
+    verify: bad.length ? `curl -s ${sh(bad[0].where)} | head -c 300` : "",
   }];
 }
 
@@ -303,7 +316,7 @@ export function generatorCheck(parsed, pageUrl) {
     fix: wp
       ? "Keep WordPress and its plugins updated, and remove the tag with remove_action('wp_head', 'wp_generator'); in your theme or a small plugin."
       : "Keep the CMS updated, and remove the generator meta tag from the page template so the version is not advertised.",
-    verify: `curl -s ${pageUrl} | grep -io '<meta[^>]*generator[^>]*>'`,
+    verify: `curl -s ${sh(pageUrl)} | grep -io '<meta[^>]*generator[^>]*>'`,
   }];
 }
 
@@ -365,7 +378,7 @@ export function sourceMapCheck(files) {
     evidence: refs.length ? refs.slice(0, 4).map((r) => `${label(r.file)} → ${r.ref}`).join(" | ") + ". Not fetched; a source map can hold your original source code."
       : `Checked ${own.length} same-site script${own.length > 1 ? "s" : ""}.`,
     fix: "Stop publishing source maps to the public site, or upload them to your error tracker only. Vite: build.sourcemap: 'hidden'. webpack: devtool: 'hidden-source-map'. Next.js: productionBrowserSourceMaps: false.",
-    verify: refs.length ? `curl -s ${refs[0].file} | tail -c 200` : "",
+    verify: refs.length ? `curl -s ${sh(refs[0].file)} | tail -c 200` : "",
   }];
 }
 
@@ -373,7 +386,7 @@ export function sourceMapCheck(files) {
 export async function securityTxtCheck(pageUrl, budget, opts = {}, now = Date.now()) {
   const origin = new URL(pageUrl).origin;
   const url = `${origin}/.well-known/security.txt`;
-  const verify = `curl -s ${url}`;
+  const verify = `curl -s ${sh(url)}`;
   const fix = `Publish ${url} with at least a Contact: line (an email or a form URL) and an Expires: date under a year ahead, such as:\nContact: mailto:security@${new URL(pageUrl).hostname.replace(/^www\./, "")}\nExpires: ${new Date(now + 300 * 86_400_000).toISOString().slice(0, 10)}T00:00:00.000Z`;
   let res;
   try {
@@ -384,6 +397,10 @@ export async function securityTxtCheck(pageUrl, budget, opts = {}, now = Date.no
     return [{ id: "security-txt", category: "contact", weight: 0, passed: false, severity: "info", title: "Could not read security.txt", evidence: "The request did not finish in time; this says nothing about the site.", fix: "Nothing to fix from this result.", verify }];
   }
   opts.onResponse?.("security.txt", res);
+  return (opts.cpu ?? ((work) => work()))(() => judgeSecurityTxt(res, { url, now, fix, verify }));
+}
+
+function judgeSecurityTxt(res, { url, now, fix, verify }) {
   const type = String(res.headers["content-type"] || "");
   const present = res.status === 200 && !/html/i.test(type) && /^\s*Contact\s*:/mi.test(res.body);
   if (!present) {
@@ -445,17 +462,21 @@ export function optedOut(robots, tokens = [TOKEN]) {
  * `optOutAll` (the E20 study only) also refuses on a `*` group with Disallow: /.
  * `onRobots` (study only) hears every outcome and may throw, so the study sets
  * its own rules; a study run also reads any 2xx. `robotsHop` (study only) checks
- * each hop of the file's own redirects. The live check sets neither, and keeps
- * "go on".
+ * each hop of the file's own redirects; the live check has its own
+ * (stayOnSite) and keeps "go on".
  */
 export async function checkOptOut(origin, budget, opts = {}) {
   const timeout = Math.min(4000, budget.left() - 200);
+  // Without time to read it we can't go on as if there were no opt-out.
+  if (timeout < 500 && opts.stayOnSite) throw new CheckError("budget", "Request budget spent.", 429, "");
   if (timeout < 500) { opts.onRobots?.({ origin, error: "budget" }); return; }
   let res;
   let hops = 0;
   const onHop = async (u) => {
     if (hops++) opts.onAnswered?.();
     await opts.robotsHop?.(u);
+    // Another site's own robots.txt is a fair answer (company.nl to company.com). Any other address there isn't.
+    if (opts.stayOnSite && (u.pathname !== "/robots.txt" || u.search)) sameSiteOnly(u, origin);
     budget.hop();
   };
   try {
@@ -464,6 +485,7 @@ export async function checkOptOut(origin, budget, opts = {}) {
     opts.onRobots?.({ origin, error: e?.code || "internal", cause: e });
     return;
   }
+  opts.robotsRead?.(res.hops);
   opts.onResponse?.("robots", res);
   opts.onRobots?.({ origin, status: res.status, body: res.body, headers: res.headers, truncated: res.truncated });
   const readable = opts.onRobots ? res.status >= 200 && res.status < 300 : res.status === 200;

@@ -21,6 +21,8 @@ import { parseTarget, fetchBody, CheckError } from "./guard.mjs";
 import { botChallenge } from "../../lib/blackbox/challenge.js";
 import { siteUnread } from "../../src/report/unread.js";
 import { grade } from "./grade.mjs";
+import { capped } from "./capped.mjs";
+import { sh } from "./quote.mjs";
 
 const REFUSED_NEXT_STEP = "Scan your code instead: npx penthera --repo .";
 import { dnsChecks } from "./dns.mjs";
@@ -56,12 +58,18 @@ export const SCOPE = "Only what a browser loads: /robots.txt first (a site can o
  *   skipDns leaves DNS out: the study reads it apart, on its own thread and clock.
  *   meter counts requests, bytes and redirects, budget shares one budget across
  *   attempts, and an error at a redirect's origin names it in `redirectedTo`.
- *   The live check sets none of these.
+ *   Of these the live check sets only onHopUrl, for its per-site limit, so a
+ *   redirect to another site finds that site's opt-out too. It also sets cpuMs:
+ *   how long our own rules may spend on the page (capped.mjs).
  */
 export async function passiveReport(target, opts = {}) {
   const budget = opts.budget ?? makeBudget({ budgetMs: opts.budgetMs ?? LIMITS.budgetMs });
   const guard = { lookup: opts.lookup, allowPrivate: opts.allowPrivate, anyPort: opts.anyPort, userAgent: opts.userAgent, optOutTokens: opts.optOutTokens, optOutAll: opts.optOutAll, optedOut: opts.optedOut, onResponse: opts.onResponse, onRobots: opts.onRobots, robotsHop: opts.robotsHop, onAnswered: opts.onAnswered, meter: opts.meter, robotsRedirects: opts.robotsRedirects, robotsMaxBytes: opts.robotsMaxBytes };
-  // Study only: every hop goes past onHopUrl, and a new origin's robots.txt is read first.
+  const cpu = opts.cpuMs ? capped(opts.cpuMs) : (work) => work();
+  guard.cpu = cpu;
+  // A second past the budget, so a slow site still gets its page read. No new request starts after it.
+  if (opts.cpuMs) guard.timeLeft = () => budget.left() + 1000;
+  // Every hop goes past onHopUrl, and a new origin's robots.txt is read first.
   const seen = new Set([target.origin]);
   guard.gate = opts.onHopUrl && (async (u) => {
     opts.onHopUrl(u);
@@ -74,6 +82,13 @@ export async function passiveReport(target, opts = {}) {
     }
     opts.onHopUrl(u);
   });
+  if (opts.cpuMs) {
+    // The live check follows only the page and security.txt to another site, past the gate above.
+    guard.stayOnSite = true;
+    guard.robotsRead = (read) => {
+      for (const h of read) { const u = new URL(h.url); if (u.pathname === "/robots.txt" && !u.search) seen.add(u.origin); }
+    };
+  }
   let hops = 0;
   const pageOpts = { ...guard, timeout: Math.min(opts.timeout ?? 6000, 6000), maxBytes: LIMITS.pageBytes, onHop: async (u) => { if (hops++) opts.onAnswered?.(); await guard.gate?.(u); budget.hop(); } };
 
@@ -100,7 +115,7 @@ export async function passiveReport(target, opts = {}) {
   const pageUrl = result.url;
   const host = new URL(pageUrl).hostname;
   const html = /html/i.test(String(result.headers["content-type"] || "")) && result.status < 400 ? result.body : "";
-  const parsed = html ? parsePage(html, pageUrl) : null;
+  const parsed = html ? cpu(() => parsePage(html, pageUrl)) : null;
   opts.onPage?.({ html, url: pageUrl, headers: result.headers, status: result.status, body: result.body });
 
   const [assets, dns, securityTxt] = await Promise.all([
@@ -109,25 +124,29 @@ export async function passiveReport(target, opts = {}) {
     securityTxtCheck(pageUrl, budget, guard, opts.now ?? Date.now()),
   ]);
 
-  const extra = [];
-  if (parsed) {
-    extra.push(
-      ...(opts.secrets === false ? [] : secretChecks(html, assets.files, pageUrl)),
-      ...libraryChecks(html, parsed, assets.files, pageUrl, { db: opts.retireDb }),
-      ...mixedContentCheck(parsed, pageUrl, result.headers),
-      ...sriCheck(parsed, pageUrl),
-      ...sourceMapCheck(assets.files),
-      ...generatorCheck(parsed, pageUrl),
-    );
-    if (assets.skipped) {
-      const s = extra.find((c) => c.id === "secrets");
-      if (s) s.evidence += ` ${assets.skipped} of ${assets.wanted} referenced files were not read (limit of 14 files, 20 requests, 8 seconds).`;
-    }
-  }
-  extra.push(...runtimeCheck(result.headers, pageUrl), ...dns, ...securityTxt);
+  return cpu(() => judge());
 
-  const refused = refusedOf(result);
-  return { tier: "passive", ...(refused ? { refused } : {}), ...grade(result, { now: opts.now, extra, scope: SCOPE }) };
+  function judge() {
+    const extra = [];
+    if (parsed) {
+      extra.push(
+        ...(opts.secrets === false ? [] : secretChecks(html, assets.files, pageUrl)),
+        ...libraryChecks(html, parsed, assets.files, pageUrl, { db: opts.retireDb }),
+        ...mixedContentCheck(parsed, pageUrl, result.headers),
+        ...sriCheck(parsed, pageUrl),
+        ...sourceMapCheck(assets.files),
+        ...generatorCheck(parsed, pageUrl),
+      );
+      if (assets.skipped) {
+        const s = extra.find((c) => c.id === "secrets");
+        if (s) s.evidence += ` ${assets.skipped} of ${assets.wanted} referenced files were not read (limit of 14 files, 20 requests, 8 seconds).`;
+      }
+    }
+    extra.push(...runtimeCheck(result.headers, pageUrl), ...dns, ...securityTxt);
+
+    const refused = refusedOf(result);
+    return { tier: "passive", ...(refused ? { refused } : {}), ...grade(result, { now: opts.now, extra, scope: SCOPE }) };
+  }
 }
 
 /**
@@ -176,6 +195,6 @@ export function runtimeCheck(headers, pageUrl) {
     title: found.length ? `Server software may be affected by ${titles.length} known advisor${titles.length === 1 ? "y" : "ies"}` : "No known advisories for the versions it names",
     evidence: found.length ? `${named.join("; ")}: ${titles.slice(0, 3).join("; ")}${titles.length > 3 ? "; …" : ""}. From the version alone; a distribution may have backported the fix.` : `Named: ${named.join("; ")}`,
     fix: found[0]?.remediation || "Keep the server software on a supported, patched release.",
-    verify: `curl -sI ${pageUrl} | grep -i -e x-powered-by -e ^server`,
+    verify: `curl -sI ${sh(pageUrl)} | grep -i -e x-powered-by -e ^server`,
   }];
 }

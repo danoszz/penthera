@@ -23,12 +23,12 @@ These terms cover the quick check on [penthera.org](https://penthera.org/#scan) 
 When you check a site, penthera.org makes these requests to it, and nothing else:
 
 1. `GET /robots.txt`, to see whether the owner opted out (see [For site owners](#for-site-owners)).
-2. `GET` the address you entered, following redirects.
+2. `GET` the address you entered, following redirects. If one leads to another address, that site's `robots.txt` is read first and its opt-out counts too. A script or stylesheet that redirects to another site is not followed.
 3. `GET` up to 14 scripts and stylesheets that page itself references.
 4. `GET /.well-known/security.txt`.
 5. Public DNS lookups: SPF, DMARC and CAA records.
 
-That is at most 20 requests, within about 8 seconds, from penthera.org's server. They identify themselves with the User-Agent `Penthera-QuickCheck/1`. It does not guess paths, look for hidden files, log in, submit forms, or send payloads of any kind. It refuses private, internal and local addresses.
+That is at most 20 requests, within about 8 seconds, from penthera.org's server. They identify themselves with the User-Agent `Penthera-QuickCheck/1`. It does not guess paths, look for hidden files, log in, submit forms, or add attack payloads. An address is opened as you typed it, and a redirect as the site sent it. It refuses private, internal and local addresses.
 
 ## Acceptable use: zero abuse
 

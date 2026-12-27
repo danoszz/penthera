@@ -10,6 +10,7 @@
  * app.vercel.app) it names the platform's domain, so SPF and DMARC answers
  * are the platform's. The evidence names the domain that was looked up.
  */
+import { sh } from "./quote.mjs";
 import { Resolver } from "node:dns/promises";
 import { isIP } from "node:net";
 import { registrableDomain } from "../../src/utils/url.js";
@@ -79,7 +80,7 @@ export async function dnsChecks(host, { dns, dnsTimeout = 2500 } = {}) {
   const checks = [];
 
   // ── SPF ──────────────────────────────────────────────────────────────
-  const spfVerify = `dig +short TXT ${domain} | grep -i spf1`;
+  const spfVerify = `dig +short TXT ${sh(domain)} | grep -i spf1`;
   if (spfRaw === UNKNOWN) checks.push(unknown("spf", "SPF", spfVerify));
   else {
     const spf = txt(spfRaw).filter((t) => /^v=spf1(\s|$)/i.test(t.trim()));
@@ -102,7 +103,7 @@ export async function dnsChecks(host, { dns, dnsTimeout = 2500 } = {}) {
   }
 
   // ── DMARC ────────────────────────────────────────────────────────────
-  const dmarcVerify = `dig +short TXT _dmarc.${domain}`;
+  const dmarcVerify = `dig +short TXT ${sh(`_dmarc.${domain}`)}`;
   if (dmarcRaw === UNKNOWN) checks.push(unknown("dmarc", "DMARC", dmarcVerify));
   else {
     const dmarc = txt(dmarcRaw).filter((t) => /^v=DMARC1\s*(;|$)/i.test(t.trim()));
@@ -120,7 +121,7 @@ export async function dnsChecks(host, { dns, dnsTimeout = 2500 } = {}) {
   }
 
   // ── CAA ──────────────────────────────────────────────────────────────
-  const caaVerify = `dig +short CAA ${caaNames[0]}`;
+  const caaVerify = `dig +short CAA ${sh(caaNames[0])}`;
   const firstAnswer = caaRaw.findIndex((r) => r === UNKNOWN || r.length > 0);
   if (firstAnswer !== -1 && caaRaw[firstAnswer] === UNKNOWN) checks.push(unknown("caa", "CAA", caaVerify));
   else {
