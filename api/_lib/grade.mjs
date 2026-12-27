@@ -19,6 +19,7 @@
  *             source-maps 2 (only when there is something to judge)
  *   email     dmarc 4, spf 3, caa 2;  contact: security-txt 3
  */
+import { sh } from "./quote.mjs";
 import { PQ_FIX } from "../../lib/tls-pq.js";
 import { auditSecurityHeaders, CSP_NO_SCRIPTS, cspControlsScripts, cspLimitsFraming, cspScriptSources } from "../../lib/blackbox/headers.js";
 
@@ -49,7 +50,7 @@ export const CATEGORIES = {
 };
 
 const DAY = 86_400_000;
-const curl = (url, header) => `curl -sI ${url}${header ? ` | grep -i ${header}` : ""}`;
+const curl = (url, header) => `curl -sI ${sh(url)}${header ? ` | grep -i ${header}` : ""}`;
 
 /** CLI header rules, by title, as graded checks. */
 const FROM_CLI = {
@@ -111,7 +112,7 @@ export function grade(res, { now = Date.now(), extra = [], scope } = {}) {
       severity: "medium", title: modern || !proto ? `TLS ${proto.replace("TLSv", "") || "negotiated"}` : `Old TLS version: ${proto}`,
       evidence: proto ? `Negotiated ${proto}` : "",
       fix: "Turn off TLS 1.0 and 1.1 on the server or CDN; keep TLS 1.2 and 1.3.",
-      verify: `openssl s_client -connect ${new URL(url).host}:443 -tls1_1 </dev/null`,
+      verify: `openssl s_client -connect ${sh(`${new URL(url).host}:443`)} -tls1_1 </dev/null`,
     });
     const days = res.tls?.validTo ? Math.floor((Date.parse(res.tls.validTo) - now) / DAY) : null;
     add({
@@ -119,7 +120,7 @@ export function grade(res, { now = Date.now(), extra = [], scope } = {}) {
       severity: "medium", title: days === null || days >= 14 ? "Certificate valid" : `Certificate expires in ${days} days`,
       evidence: res.tls?.validTo ? `Valid until ${res.tls.validTo}${res.tls.issuer ? `, issued by ${res.tls.issuer}` : ""}` : "",
       fix: "Renew the certificate now and turn on automatic renewal.",
-      verify: `echo | openssl s_client -connect ${new URL(url).host}:443 2>/dev/null | openssl x509 -noout -enddate`,
+      verify: `echo | openssl s_client -connect ${sh(`${new URL(url).host}:443`)} 2>/dev/null | openssl x509 -noout -enddate`,
     });
     // Post-quantum key exchange: a note (weight 0), read from the same handshake.
     // Left out when this runtime could not tell (lib/tls-pq.js): not checked is not "not ready".
@@ -131,7 +132,7 @@ export function grade(res, { now = Date.now(), extra = [], scope } = {}) {
         title: hybrid ? `Post-quantum key exchange (${kx.group})` : "Not quantum-ready yet: classical key exchange",
         evidence: `${kx.protocol}, ${kx.reason}`,
         fix: hybrid ? "" : PQ_FIX,
-        verify: `openssl s_client -connect ${new URL(url).host}:443 -groups X25519MLKEM768 </dev/null  (OpenSSL 3.5 or later)`,
+        verify: `openssl s_client -connect ${sh(`${new URL(url).host}:443`)} -groups X25519MLKEM768 </dev/null  (OpenSSL 3.5 or later)`,
       });
     }
     const hsts = get(headers, "strict-transport-security");

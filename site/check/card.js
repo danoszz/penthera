@@ -9,6 +9,12 @@ export const TAG = { critical: "Crit", high: "High", medium: "Med", low: "Low", 
 
 const bySeverity = (a, b) => (SEV[a.severity] ?? 9) - (SEV[b.severity] ?? 9);
 
+/** An address inside a command, the same rule as api/_lib/quote.mjs: it may hold characters that a shell would run. */
+export const sh = (value) => {
+  const s = String(value).replace(/`/g, "%60").replace(/[\r\n]/g, "");
+  return /^[A-Za-z0-9_:/.=@%+,~-]+$/.test(s) ? s : `'${s.replace(/'/g, "'\\''")}'`;
+};
+
 /** Failed checks, most severe first. */
 export const failedChecks = (report) => report.checks.filter((c) => !c.passed).sort(bySeverity);
 
@@ -51,6 +57,6 @@ export function reportMarkdown(report, date = new Date().toISOString().slice(0, 
     if (c.verify) lines.push(`Verify: \`${c.verify}\``, "");
   }
   if (passed.length) lines.push(`## ${passed.length} passed`, "", ...passed.map((c) => `- ${c.title}`), "");
-  lines.push(`Full scan on your own machine: \`npx penthera ${report.url}\``, "");
+  lines.push(`Full scan on your own machine: \`npx penthera ${sh(report.url)}\``, "");
   return lines.join("\n");
 }

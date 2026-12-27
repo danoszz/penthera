@@ -275,7 +275,7 @@ describe("OpenAPI for the live check", () => {
     const req = spec.components.schemas.CheckRequest;
     expect(req.additionalProperties).toBeUndefined();
     expect(req.description).toContain("ignores any other field");
-    expect(spec.paths["/api/check"].post.responses[413].description).toContain("may not fire");
+    expect(spec.paths["/api/check"].post.responses[413].description).toContain("over 4 KB");
   });
 
   it("describes the report fields api/check.mjs documents", () => {

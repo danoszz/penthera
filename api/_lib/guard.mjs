@@ -55,16 +55,26 @@ function notPublic() {
   return new CheckError("not_public", "Only public websites can be checked here.", 400, "For localhost or an internal address, run npx penthera on your own machine.");
 }
 
+const noAnswer = (host) => new CheckError("timeout", `${host} did not answer in time.`, 504, "Try again, or run npx penthera from your own machine.");
+
+/** The promise, or a timeout error: a name server can keep a lookup open. */
+function soon(promise, timeout, host) {
+  let timer;
+  const late = new Promise((_, reject) => { timer = setTimeout(() => reject(noAnswer(host)), timeout); });
+  return Promise.race([promise, late]).finally(() => clearTimeout(timer));
+}
+
 /** One public address for a host name, or a CheckError. */
-export async function resolvePublic(host, { lookup = dnsLookup, allowPrivate = false } = {}) {
+export async function resolvePublic(host, { lookup = dnsLookup, allowPrivate = false, timeout = 6000 } = {}) {
   if (isIP(host)) {
     if (!allowPrivate && !isPublicIp(host)) throw notPublic();
     return { address: host, family: isIP(host) };
   }
   let answers;
   try {
-    answers = await lookup(host, { all: true, verbatim: true });
+    answers = await soon(lookup(host, { all: true, verbatim: true }), timeout, host);
   } catch (e) {
+    if (e instanceof CheckError) throw e;
     throw Object.assign(new CheckError("not_found", `${host} does not resolve to an address.`, 422, "Check the spelling of the domain."), { netCode: e?.code });
   }
   if (!answers.length) throw new CheckError("not_found", `${host} does not resolve to an address.`, 422, "Check the spelling of the domain.");
@@ -85,7 +95,7 @@ export async function fetchHeaders(start, { maxRedirects = 4, timeout = 6000, lo
   const hops = [];
   for (let i = 0; i <= maxRedirects; i++) {
     const host = url.hostname.replace(/^\[|\]$/g, "");
-    const { address, family } = await resolvePublic(host, { lookup, allowPrivate });
+    const { address, family } = await resolvePublic(host, { lookup, allowPrivate, timeout });
     const res = await requestOnce(url, address, family, timeout);
     hops.push({ url: url.href, status: res.status });
     const location = res.headers.location;
@@ -107,17 +117,22 @@ export async function fetchHeaders(start, { maxRedirects = 4, timeout = 6000, lo
  * be async, and it may throw to stop. The body is decoded as UTF-8; a compressed body (which we
  * never ask for) is left empty. Nothing is logged. `userAgent` replaces the
  * live check's User-Agent (the E20 study names itself, bench/front-door), and
- * `meter` (study only) counts requests, bytes read and redirects.
+ * `timeLeft` (live check) says how much of the whole budget is left; `meter` (study only) counts requests, bytes read and redirects.
  */
-export async function fetchBody(start, { maxRedirects = 4, timeout = 6000, maxBytes = 1_500_000, accept, onHop, lookup, allowPrivate = false, anyPort = false, userAgent, meter } = {}) {
+export async function fetchBody(start, { maxRedirects = 4, timeout = 6000, maxBytes = 1_500_000, accept, onHop, lookup, allowPrivate = false, anyPort = false, userAgent, meter, timeLeft } = {}) {
   let url = start;
   const hops = [];
   for (let i = 0; i <= maxRedirects; i++) {
     await onHop?.(url);
+    // The live check's whole budget: one hop may not outlast what is left of it.
+    if (timeLeft) timeout = Math.min(timeout, Math.max(300, timeLeft()));
+    // One deadline for the hop: name, headers and body share it. Without timeLeft each gets the whole timeout.
+    const by = timeLeft ? Date.now() + timeout : 0;
+    const left = () => (by ? Math.max(1, by - Date.now()) : timeout);
     const host = url.hostname.replace(/^\[|\]$/g, "");
-    const { address, family } = await resolvePublic(host, { lookup, allowPrivate });
+    const { address, family } = await resolvePublic(host, { lookup, allowPrivate, timeout: left() });
     if (meter) { meter.requests++; meter.hosts?.push(url.hostname); }
-    const res = await requestOnce(url, address, family, timeout, { maxBytes, accept, userAgent, meter });
+    const res = await requestOnce(url, address, family, left(), { maxBytes, accept, userAgent, meter, by });
     meter?.tick?.(true);
     hops.push({ url: url.href, status: res.status });
     const location = res.headers.location;
@@ -138,6 +153,9 @@ function requestOnce(url, address, family, timeout, body = null) {
   const pq = pqConnectOptions();
   const lib = secure ? https : http;
   return new Promise((resolve, reject) => {
+    // Until the headers are in. The idle timeout below never ends a server that sends one byte at a time.
+    let answered = false;
+    const headersBy = setTimeout(() => req.destroy(noAnswer(url.hostname)), timeout);
     const req = lib.request(url, {
       method: "GET",
       headers: { "User-Agent": body?.userAgent || UA, Accept: body?.accept || "text/html,application/xhtml+xml;q=0.9,*/*;q=0.8" },
@@ -150,6 +168,9 @@ function requestOnce(url, address, family, timeout, body = null) {
       // this same handshake says which key exchange the site picks.
       ...(secure ? pq : {}),
     }, (res) => {
+      // From here the answer decides, also when the connection breaks halfway: what arrived is read.
+      answered = true;
+      clearTimeout(headersBy);
       const tls = secure ? tlsInfo(res.socket, Boolean(pq.ecdhCurve)) : null;
       const redirect = res.statusCode >= 300 && res.statusCode < 400;
       const encoded = res.headers["content-encoding"] && !/^identity$/i.test(res.headers["content-encoding"]);
@@ -181,7 +202,7 @@ function requestOnce(url, address, family, timeout, body = null) {
         resolve({ status: res.statusCode, headers: res.headers, tls, body: Buffer.concat(chunks).toString("utf8"), truncated });
         res.destroy();
       };
-      const timer = setTimeout(() => finish(true), timeout);
+      const timer = setTimeout(() => finish(true), body.by ? Math.max(1, body.by - Date.now()) : timeout);
       res.on("data", (c) => {
         if (body.meter) { body.meter.bytes += c.length; body.meter.tick?.(); }
         const room = body.maxBytes - size;
@@ -192,7 +213,14 @@ function requestOnce(url, address, family, timeout, body = null) {
       res.on("end", () => finish(false));
       res.on("error", () => finish(true));
     });
-    req.on("timeout", () => req.destroy(new CheckError("timeout", `${url.hostname} did not answer within ${timeout / 1000} seconds.`, 504, "Try again, or run npx penthera from your own machine.")));
+    req.on("timeout", () => req.destroy(noAnswer(url.hostname)));
+    // "101 Switching Protocols" is an answer to a question we never asked.
+    // Closed without an error of its own: nobody listens to this socket, so one would end the process.
+    req.on("upgrade", (_res, socket) => socket.destroy());
+    req.on("close", () => {
+      clearTimeout(headersBy);
+      if (!answered) reject(new CheckError("unreachable", `Could not connect to ${url.hostname}.`, 502, "Check that the site is up, or run npx penthera from your own machine."));
+    });
     req.on("error", (e) => {
       if (e instanceof CheckError) return reject(e);
       if (/CERT|SELF_SIGNED|UNABLE_TO_VERIFY|ERR_TLS/i.test(e.code || "")) {
