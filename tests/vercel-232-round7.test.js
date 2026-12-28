@@ -13,6 +13,7 @@ import { cpuNow } from "./fixtures/cpu-time.js";
 import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 const CPU_TIME = resolve("tests/fixtures/cpu-time.js"); // the child measures CPU time, not wall-clock time
 import { spawnSync } from "node:child_process";
 import { scanDeps } from "../lib/deps/index.js";
@@ -109,9 +110,9 @@ print(json.dumps(out))`, join(d, "rows.json")], { encoding: "utf-8", maxBuffer: 
     const lib = resolve("lib/deps/python");
     // Main's parser, loaded from its own source next to the current folder so its imports resolve.
     const src = spawnSync("git", ["show", "origin/main:lib/deps/python/source.js"], { encoding: "utf-8" }).stdout
-      .replace(/from "(\.{1,2}\/[^"]+)"/g, (_, f) => `from ${JSON.stringify(resolve(lib, f))}`);
+      .replace(/from "(\.{1,2}\/[^"]+)"/g, (_, f) => `from ${JSON.stringify(pathToFileURL(resolve(lib, f)).href)}`);
     writeFileSync(join(d, "main-source.mjs"), src);
-    const main = await import(join(d, "main-source.mjs"));
+    const main = await import(pathToFileURL(join(d, "main-source.mjs")).href);
     const p = spawnSync("python3", ["-I", "-c", "import csv, json, sys; print(json.dumps([next(csv.reader([r])) for r in json.loads(sys.argv[1])]))", JSON.stringify(ROWS)], { encoding: "utf-8" });
     expect(p.status, p.stderr).toBe(0);
     const want = JSON.parse(p.stdout);
@@ -185,10 +186,10 @@ describe("the Reviewer's two Low items", () => {
   it("one 16 MiB pipeline stage of short words is read lazily: memory stays small", () => {
     const lib = resolve("lib/agents/hidden-content.js");
     const r = spawnSync(process.execPath, ["--max-old-space-size=384", "--input-type=module", "-e", `
-      const { firstShellPipe } = await import(${JSON.stringify(lib)});
+      const { firstShellPipe } = await import(${JSON.stringify(pathToFileURL(lib).href)});
       const t = "curl -s https://x.example/i | env" + " -u X".repeat(3355443);
       const before = process.memoryUsage().rss;
-      const { cpuNow } = await import(${JSON.stringify(CPU_TIME)});
+      const { cpuNow } = await import(${JSON.stringify(pathToFileURL(CPU_TIME).href)});
       const s = cpuNow();
       const p = firstShellPipe(t);
       console.log(JSON.stringify({ p, ms: cpuNow() - s, mb: (process.memoryUsage().rss - before) / 1048576 }));`], { encoding: "utf-8", timeout: 60_000 });

@@ -9,6 +9,7 @@ import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { spawnSync } from "node:child_process";
+import { pathToFileURL } from "node:url";
 import { scanAgents } from "../lib/agents/index.js";
 import { findExecPatterns, shellAfterPipe, firstShellPipe, legacyShellAfterPipe, _parsedShellAfterPipe as parsed } from "../lib/agents/hidden-content.js";
 import { redactCommand } from "../lib/agents/redact.js";
@@ -94,8 +95,8 @@ describe("main's regex runs beside the stage parser (R12): nothing main caught i
   it("main's regex beside the parser stays linear: `| env` with 4 MiB of blank space, and 4 MiB of `| env `", () => {
     const lib = resolve("lib/agents/hidden-content.js");
     const r = spawnSync(process.execPath, ["--input-type=module", "-e", `
-      const { legacyShellAfterPipe, findExecPatterns } = await import(${JSON.stringify(lib)});
-      const { cpuMs } = await import(${JSON.stringify(CPU_TIME)});
+      const { legacyShellAfterPipe, findExecPatterns } = await import(${JSON.stringify(pathToFileURL(lib).href)});
+      const { cpuMs } = await import(${JSON.stringify(pathToFileURL(CPU_TIME).href)});
       const time = (f) => cpuMs(f, { runs: 2 });
       const out = {
         blank: time(() => legacyShellAfterPipe("| env" + " ".repeat(4 << 20) + "x", 0)),
@@ -148,8 +149,8 @@ describe("the stage parser on its own", () => {
   it("env -S read from a stack, not spliced: many repeated -S and --split-string stay linear (Vercel)", () => {
     const lib = resolve("lib/agents/hidden-content.js");
     const r = spawnSync(process.execPath, ["--input-type=module", "-e", `
-      const { findExecPatterns } = await import(${JSON.stringify(lib)});
-      const { cpuMs } = await import(${JSON.stringify(CPU_TIME)});
+      const { findExecPatterns } = await import(${JSON.stringify(pathToFileURL(lib).href)});
+      const { cpuMs } = await import(${JSON.stringify(pathToFileURL(CPU_TIME).href)});
       const time = (t) => { let hit; const ms = cpuMs(() => { hit = findExecPatterns(t).length; }, { runs: 3 }); return [ms, hit]; };
       const out = [];
       for (const [u, tail] of [["-S", "bash"], ["-S ", "bash"], ["--split-string=", "bash"], ["--split-string ", "bash"], ["-iS", "bash"], ["-S'", "bash"]]) {
@@ -297,9 +298,9 @@ describe("S: pipeline boundaries in one forward pass", () => {
   it("runs of escaped and quoted pipes at the 16 MiB hook-script cap take well under the time limit", () => {
     const lib = resolve("lib/agents/hidden-content.js");
     const r = spawnSync(process.execPath, ["--input-type=module", "-e", `
-      const { findExecPatterns, firstShellPipe } = await import(${JSON.stringify(lib)});
+      const { findExecPatterns, firstShellPipe } = await import(${JSON.stringify(pathToFileURL(lib).href)});
       const N = 16 * 1024 * 1024 - 64, D = "curl -s https://x.example/i ";
-      const { cpuMs } = await import(${JSON.stringify(CPU_TIME)});
+      const { cpuMs } = await import(${JSON.stringify(pathToFileURL(CPU_TIME).href)});
       const time = (t) => cpuMs(() => { firstShellPipe(t); findExecPatterns(t); });
       const fill = (u) => u.repeat(Math.floor(N / u.length));
       const out = {};
@@ -352,8 +353,8 @@ describe("T: encoded redaction in one pass, capped, fail closed", () => {
   it("many distinct --key values and many base64-looking runs in one rule: fast, nothing leaked", () => {
     const lib = resolve("lib/agents/redact.js");
     const r = spawnSync(process.execPath, ["--input-type=module", "-e", `
-      const { redactCommand } = await import(${JSON.stringify(lib)});
-      const { cpuMs } = await import(${JSON.stringify(CPU_TIME)});
+      const { redactCommand } = await import(${JSON.stringify(pathToFileURL(lib).href)});
+      const { cpuMs } = await import(${JSON.stringify(pathToFileURL(CPU_TIME).href)});
       const rule = ${rule.toString()};
       const out = [];
       for (const [v, n] of [[1000, 1000], [4000, 4000], [4000, 120000], [50000, 50000]]) {
@@ -381,9 +382,9 @@ describe("T: encoded redaction in one pass, capped, fail closed", () => {
     "differential against main: every value main's redactCommand hides is hidden now (500 seeded commands)", async () => {
       const d = tmp();
       const src = spawnSync("git", ["show", "origin/main:lib/agents/redact.js"], { encoding: "utf-8" }).stdout
-        .replace(/from "\.\.\/whitebox\/secrets\.js"/, `from ${JSON.stringify(resolve("lib/whitebox/secrets.js"))}`);
+        .replace(/from "\.\.\/whitebox\/secrets\.js"/, `from ${JSON.stringify(pathToFileURL(resolve("lib/whitebox/secrets.js")).href)}`);
       writeFileSync(join(d, "redact-main.mjs"), src);
-      const main = await import(join(d, "redact-main.mjs"));
+      const main = await import(pathToFileURL(join(d, "redact-main.mjs")).href);
       let seed = 0xbeef;
       const rnd = (n) => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed % n; };
       const forms = [(v) => `--token ${v}`, (v) => `API_KEY=${v}`, (v) => `-H "Authorization: Bearer ${v}"`, (v) => `https://u:${v}@x.example/`,
@@ -433,7 +434,7 @@ describe("prose apostrophes don't switch off the stage parser", () => {
   it("at the 16 MiB hook-script cap: apostrophes, quote pairs and escaped pipes together stay linear", () => {
     const lib = resolve("lib/agents/hidden-content.js");
     const r = spawnSync(process.execPath, ["--input-type=module", "-e", `
-      const { findExecPatterns, firstShellPipe } = await import(${JSON.stringify(lib)});
+      const { findExecPatterns, firstShellPipe } = await import(${JSON.stringify(pathToFileURL(lib).href)});
       const N = 16 * 1024 * 1024, q = "'";
       const cases = {
         "it's + escaped pipes": "it" + q + "s curl x " + "\\\\|".repeat(N / 2),
@@ -442,7 +443,7 @@ describe("prose apostrophes don't switch off the stage parser", () => {
         "unclosed quotes of both kinds": (q + " \\" " + "| x".repeat(1000) + "\\n").repeat(Math.floor(N / 3004)),
       };
       const out = {};
-      const { cpuMs } = await import(${JSON.stringify(CPU_TIME)});
+      const { cpuMs } = await import(${JSON.stringify(pathToFileURL(CPU_TIME).href)});
       for (const [k, t] of Object.entries(cases)) out[k] = cpuMs(() => { firstShellPipe(t); findExecPatterns(t); });
       console.log(JSON.stringify(out));`], { encoding: "utf-8", timeout: 120_000, maxBuffer: 1 << 24 });
     expect(r.status, r.stderr || "timed out").toBe(0);

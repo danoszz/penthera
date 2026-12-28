@@ -13,15 +13,16 @@
 import { describe, it, expect } from "vitest";
 import { spawnSync } from "node:child_process";
 import { resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 
 const LIB = resolve("lib/whitebox/code-sinks.js");
 // Absolute limits were set on the maintainer's Mac; a slower CI CPU scales them (ratios stay as they are).
 const CPU_TIME = resolve("tests/fixtures/cpu-time.js"); // the children measure CPU time, not wall-clock time
 const run = (body, timeout = 120_000) => {
   const r = spawnSync(process.execPath, ["--input-type=module", "-e", `
-    const { findSinks } = await import(${JSON.stringify(LIB)});
+    const { findSinks } = await import(${JSON.stringify(pathToFileURL(LIB).href)});
     const SINK = '\\nconst cp = require("child_process");\\napp.post("/x", (req, res) => { cp.exec(req.body.c); });\\n';
-    const { cpuNow } = await import(${JSON.stringify(CPU_TIME)});
+    const { cpuNow } = await import(${JSON.stringify(pathToFileURL(CPU_TIME).href)});
     const time = (src) => { const s = cpuNow(); const hits = findSinks(src).length; return { ms: cpuNow() - s, hits }; };
     ${body}`], { encoding: "utf-8", timeout, maxBuffer: 1 << 24 });
   expect(r.status, r.stderr || "timed out").toBe(0);
@@ -92,7 +93,7 @@ describe("code-sink regexes are linear (2.3.2)", { timeout: 190_000 }, () => {
       const built = new Map();
       const Native = globalThis.RegExp;
       globalThis.RegExp = new Proxy(Native, { construct(t, a) { const re = new t(...a); built.set(re.source + "/" + re.flags, re); return re; } });
-      const { findSinks } = await import(${JSON.stringify(LIB)});
+      const { findSinks } = await import(${JSON.stringify(pathToFileURL(LIB).href)});
       // Every binding form, so every pattern (bindings rounds, shelljs, execa, cross-spawn) is built.
       findSinks('import a, { b } from "child_process"; import * as sh from "shelljs"; import ex from "execa"; import xs from "cross-spawn";'
         + ' const cp = require("child_process"); const { exec: run } = cp; const q = cp.exec; const t = { r: cp.exec };'
@@ -128,7 +129,7 @@ describe("brace lists are read whole: a padded binding is still bound (Vercel U,
   });
 
   it("padded past the old caps (2,000 and 400 characters), each form still finds the sink", async () => {
-    const { findSinks } = await import(LIB);
+    const { findSinks } = await import(pathToFileURL(LIB).href);
     for (const n of [0, 400, 20000]) for (const [k, src] of Object.entries(forms(n))) expect(findSinks(src).length, `${k}, ${n} padding entries`).toBe(1);
   });
 
@@ -154,10 +155,10 @@ describe("brace lists are read whole: a padded binding is still bound (Vercel U,
       const { join } = await import("node:path");
       const d = mkdtempSync(join(tmpdir(), "penthera-sinks-main-"));
       const src = spawnSync("git", ["show", "origin/main:lib/whitebox/code-sinks.js"], { encoding: "utf-8" }).stdout
-        .replace(/from "(\.{1,2}\/[^"]+)"/g, (_, f) => `from ${JSON.stringify(resolve("lib/whitebox", f))}`);
+        .replace(/from "(\.{1,2}\/[^"]+)"/g, (_, f) => `from ${JSON.stringify(pathToFileURL(resolve("lib/whitebox", f)).href)}`);
       writeFileSync(join(d, "main-sinks.mjs"), src);
-      const main = await import(join(d, "main-sinks.mjs"));
-      const { findSinks } = await import(LIB);
+      const main = await import(pathToFileURL(join(d, "main-sinks.mjs")).href);
+      const { findSinks } = await import(pathToFileURL(LIB).href);
       const T = 'app.post("/x", (req, res) => { CALL(req.body.c); });';
       const corpus = [
         ['import { exec } from "child_process";', "exec"], ['import { exec as run } from "node:child_process";', "run"],
