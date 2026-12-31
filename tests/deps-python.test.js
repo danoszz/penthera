@@ -489,6 +489,17 @@ describe("scanDeps on a Python project", () => {
     expect(r.deps.diff.added.map((a) => a.name)).toContain("pth-loader");
   });
 
+  it("--prod skips dev requirements files, not requirements-docker.txt or -latest.txt", async () => {
+    const prod = ["", "-prod", "-docker", "-latest", "-device"];
+    const dev = ["-dev", "_test", ".lint", "-docs", "-pytest", "Dev", "-docker-dev"];
+    const project = join(dir, "prod-names");
+    mkdirSync(project);
+    for (const [i, s] of [...prod, ...dev].entries()) writeFileSync(join(project, `requirements${s}.txt`), `pkg-${i}==1.0\n`);
+    const names = async (opts) => (await scanDeps(project, { pipCacheDir: emptyCache, uvCacheDir: emptyCache, ...opts })).deps.packages.map((p) => p.name).sort();
+    expect(await names({ prod: true })).toEqual(prod.map((_, i) => `pkg-${i}`));
+    expect(await names({})).toHaveLength(prod.length + dev.length);
+  });
+
   it("scans a bare venv without a lockfile", async () => {
     const venvOnly = join(dir, "venv-only");
     mkdirSync(venvOnly);

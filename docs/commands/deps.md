@@ -82,6 +82,8 @@ The same command reads Python projects: `uv.lock`, `poetry.lock`, `pdm.lock`,
 installed `.venv` / `venv` (or `--venv <path>`) through
 `site-packages/*.dist-info` `RECORD` files, without running pip or Python. A
 repo with both a `package-lock.json` and Python inputs gets one combined report.
+With `--prod`, a requirements file named for dev, test, lint or docs, such as
+`requirements-dev.txt`, is skipped.
 
 A lockfile or requirements file that is not a regular file inside the project
 (a FIFO, a device, a link out of the project, or over the 64 MiB size cap) is
